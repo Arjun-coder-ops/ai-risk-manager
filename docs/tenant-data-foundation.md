@@ -97,6 +97,8 @@ character safe value (`[A-Za-z0-9][A-Za-z0-9._:-]+`); unsafe or absent values
 are replaced with a server-generated UUID. Error envelopes include the same
 `request_id`. Request completion logs are structured JSON and deliberately
 omit request/response bodies, credentials, and query strings.
+Native FastAPI completion logs use route templates rather than raw path values;
+oversized native requests also produce a body-free completion event.
 `LOG_LEVEL` defaults to `INFO`, so these completion events are emitted by the
 container instead of remaining below the default logger threshold.
 

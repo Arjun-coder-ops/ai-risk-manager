@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import asyncio
 from datetime import datetime, timezone
+import json
+import logging
 
 import httpx
 import pytest
@@ -400,6 +402,53 @@ def test_native_ingestion_status_handles_database_failure(native_principal, monk
     assert response.status_code == 503
     assert response.json()["reason"] == "Ingestion dependency is unavailable."
     assert "sensitive" not in response.text
+
+
+def test_native_completion_logs_use_route_templates_without_secrets(native_principal, caplog):
+    caplog.set_level(logging.INFO, logger=legacy_app_module.app.logger.name)
+    response = asgi_get(
+        "/api/v1/ingestions/private-batch-id?secret=private-query",
+        headers={"Authorization": f"Bearer {native_principal['token']}", "X-Request-ID": "logging-test-123"},
+    )
+    assert response.status_code == 404
+    entries = [json.loads(record.message) for record in caplog.records if '"http_request_completed"' in record.message]
+    assert len(entries) == 1
+    assert entries[0]["request_id"] == "logging-test-123"
+    assert entries[0]["path"] == "/api/v1/ingestions/{batch_id}"
+    assert entries[0]["status_code"] == 404
+    assert entries[0]["duration_ms"] >= 0
+    assert "private-batch-id" not in caplog.text
+    assert "private-query" not in caplog.text
+    assert native_principal["token"] not in caplog.text
+
+
+def test_native_oversize_rejection_is_logged_without_body(native_principal, monkeypatch, caplog):
+    caplog.set_level(logging.INFO, logger=legacy_app_module.app.logger.name)
+    monkeypatch.setitem(legacy_app_module.app.config, "MAX_CONTENT_LENGTH", 32)
+    response = asgi_request("/api/v1/auth/login", method="POST", json={"password": "private-password" * 5})
+    assert response.status_code == 413
+    entries = [json.loads(record.message) for record in caplog.records if '"http_request_completed"' in record.message]
+    assert len(entries) == 1
+    assert entries[0]["status_code"] == 413
+    assert entries[0]["path"] == "/api/v1/auth/login"
+    assert "private-password" not in caplog.text
+
+
+def test_native_unhandled_failure_logs_safe_500(native_principal, monkeypatch, caplog):
+    from backend import asgi
+
+    caplog.set_level(logging.INFO, logger=legacy_app_module.app.logger.name)
+    def fail(*args, **kwargs):
+        raise RuntimeError("sensitive failure detail")
+
+    monkeypatch.setattr(asgi, "list_tenant_merchants", fail)
+    with pytest.raises(RuntimeError, match="sensitive failure detail"):
+        asgi_get("/api/v1/merchants", headers={"Authorization": f"Bearer {native_principal['token']}"})
+    entries = [json.loads(record.message) for record in caplog.records if '"http_request_completed"' in record.message]
+    assert len(entries) == 1
+    assert entries[0]["status_code"] == 500
+    assert entries[0]["path"] == "/api/v1/merchants"
+    assert "sensitive failure detail" not in caplog.text
 
 
 def test_native_audit_events_match_flask_and_isolate_tenants(native_principal):

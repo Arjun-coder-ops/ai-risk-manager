@@ -9,6 +9,8 @@ migration instead of creating a second, divergent tenant API.
 from __future__ import annotations
 
 import importlib
+import json
+import time
 
 from a2wsgi import WSGIMiddleware
 from fastapi import Depends, FastAPI, HTTPException, Request, Response, status
@@ -16,6 +18,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.responses import JSONResponse
+from fastapi.routing import APIRoute
+from starlette.routing import Match
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -81,6 +85,22 @@ def native_error_response(reason: str, status_code: int, request_id: str) -> JSO
     )
 
 
+def native_route_template(scope: dict) -> str | None:
+    """Identify native routes without logging client-controlled path values."""
+    for route in app.routes:
+        if isinstance(route, APIRoute) and route.matches(scope)[0] == Match.FULL:
+            return route.path
+    return None
+
+
+def log_native_completion(*, request_id: str, method: str, path: str, status_code: int, started: float) -> None:
+    flask_app.logger.info(json.dumps({
+        "event": "http_request_completed", "request_id": request_id,
+        "method": method, "path": path, "status_code": status_code,
+        "duration_ms": round((time.perf_counter() - started) * 1000, 3),
+    }, separators=(",", ":")))
+
+
 def native_write_scope(path: str, method: str) -> str | None:
     """Return the compatibility limiter scope for native routes."""
     if path in NATIVE_AUTH_PATHS:
@@ -99,6 +119,7 @@ class NativeBodyLimitMiddleware:
         self.app = app
 
     async def __call__(self, scope, receive, send):
+        started = time.perf_counter()
         path = scope.get("path", "")
         native_path = path in NATIVE_AUTH_PATHS or path == "/api/v1/members" or path.startswith("/api/v1/members/")
         if scope["type"] != "http" or not native_path:
@@ -120,6 +141,10 @@ class NativeBodyLimitMiddleware:
                 request_id = request_id_from_header(headers.get(b"x-request-id", b"").decode("latin-1"))
                 response = native_error_response("Request body exceeds the allowed size.", 413, request_id)
                 response.headers["X-Request-ID"] = request_id
+                route_path = native_route_template(scope)
+                if route_path is not None:
+                    log_native_completion(request_id=request_id, method=scope["method"], path=route_path,
+                                          status_code=413, started=started)
                 await response(scope, receive, send)
                 return
             chunks.append(chunk)
@@ -159,8 +184,20 @@ async def attach_request_correlation_id(request: Request, call_next):
     Mounted Flask routes already attach their own response ID.  ``setdefault``
     preserves that compatibility behavior during the incremental migration.
     """
+    started = time.perf_counter()
+    route_path = native_route_template(request.scope)
     request_id = request_id_from_header(request.headers.get("X-Request-ID"))
     request.state.request_id = request_id
+
+    async def dispatch():
+        try:
+            return await call_next(request)
+        except Exception:
+            if route_path is not None:
+                log_native_completion(request_id=request_id, method=request.method, path=route_path,
+                                      status_code=500, started=started)
+            raise
+
     rate_limit = None
     rate_scope = None if request.method == "OPTIONS" else native_write_scope(request.url.path, request.method)
     if rate_scope is not None:
@@ -177,13 +214,16 @@ async def attach_request_correlation_id(request: Request, call_next):
             response = native_error_response("Rate limit exceeded. Retry later.", 429, request_id)
             response.headers["Retry-After"] = str(rate_limit.retry_after_seconds)
         else:
-            response = await call_next(request)
+            response = await dispatch()
     else:
-        response = await call_next(request)
+        response = await dispatch()
     response.headers.setdefault("X-Request-ID", request_id)
     if rate_limit is not None:
         response.headers["X-RateLimit-Limit"] = str(rate_limit.limit)
         response.headers["X-RateLimit-Remaining"] = str(rate_limit.remaining)
+    if route_path is not None:
+        log_native_completion(request_id=request_id, method=request.method, path=route_path,
+                              status_code=response.status_code, started=started)
     return response
 
 
