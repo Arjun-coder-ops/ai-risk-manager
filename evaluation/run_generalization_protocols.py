@@ -10,7 +10,6 @@ import os
 import sys
 from typing import Any
 
-import joblib
 import pandas as pd
 
 
@@ -23,6 +22,7 @@ try:  # Supports both ``python evaluation/...py`` and package-style imports.
     from evaluation.ood_benchmark import run_ood_benchmark  # noqa: E402
 except ModuleNotFoundError:  # pragma: no cover - exercised by the CLI invocation.
     from ood_benchmark import run_ood_benchmark  # noqa: E402
+from artifact_integrity import load_trusted_model  # noqa: E402
 from features import FEATURE_COLUMNS, FEATURE_SCHEMA_VERSION, build_features  # noqa: E402
 from simulator import SimulationConfig, generate_simulation  # noqa: E402
 from split import TRAIN_END, VAL_END  # noqa: E402
@@ -97,7 +97,7 @@ def run(output_path: str = DEFAULT_OUTPUT) -> dict[str, Any]:
         raise RuntimeError("Frozen model artifact does not match the current feature schema.")
     if metadata.get("feature_columns") != FEATURE_COLUMNS:
         raise RuntimeError("Frozen model artifact does not match the current feature columns.")
-    model = joblib.load(MODEL_PATH)
+    model = load_trusted_model(MODEL_PATH)
     featured = pd.read_csv(FEATURES_PATH, parse_dates=["date"])
     with open(TEMPORAL_REPORT_PATH, encoding="utf-8") as handle:
         temporal_report = json.load(handle)

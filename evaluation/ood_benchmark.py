@@ -21,7 +21,6 @@ import os
 import sys
 from typing import Any
 
-import joblib
 import numpy as np
 import pandas as pd
 from sklearn.metrics import average_precision_score, confusion_matrix, precision_recall_fscore_support, roc_auc_score
@@ -32,6 +31,7 @@ MODEL_DIR = os.path.join(REPO_ROOT, "model")
 if MODEL_DIR not in sys.path:
     sys.path.insert(0, MODEL_DIR)
 
+from artifact_integrity import load_trusted_model  # noqa: E402
 from features import FEATURE_COLUMNS, build_features  # noqa: E402
 from validation import validate_observations  # noqa: E402
 
@@ -283,7 +283,7 @@ def run_ood_benchmark(config: OODConfig | None = None) -> dict[str, Any]:
     metadata_path = os.path.join(REPO_ROOT, "model", "artifacts", "model_meta.json")
     with open(metadata_path, encoding="utf-8") as handle:
         metadata = json.load(handle)
-    model = joblib.load(model_path)
+    model = load_trusted_model(model_path)
     scores = model.predict_proba(scored[FEATURE_COLUMNS])[:, 1]
     labels = scored["label_fraud_spike"].to_numpy()
 

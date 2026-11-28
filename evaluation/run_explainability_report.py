@@ -13,7 +13,6 @@ import subprocess
 import sys
 from typing import Any
 
-import joblib
 import numpy as np
 import pandas as pd
 import shap
@@ -24,6 +23,7 @@ MODEL_DIR = os.path.join(REPO_ROOT, "model")
 if MODEL_DIR not in sys.path:
     sys.path.insert(0, MODEL_DIR)
 
+from artifact_integrity import load_trusted_model  # noqa: E402
 from explanations import normalize_tree_shap_values, tree_attribution_signal  # noqa: E402
 from features import FEATURE_COLUMNS, FEATURE_SCHEMA_VERSION  # noqa: E402
 from split import time_split  # noqa: E402
@@ -111,7 +111,7 @@ def run(output_path: str = DEFAULT_OUTPUT, plot_path: str = DEFAULT_PLOT) -> dic
     featured = pd.read_csv(FEATURES_PATH, parse_dates=["date"])
     _, validation, _ = time_split(featured)
     sample = validation.iloc[: min(1024, len(validation))].copy()
-    model = joblib.load(MODEL_PATH)
+    model = load_trusted_model(MODEL_PATH)
     explainer = shap.TreeExplainer(model)
     shap_values = normalize_tree_shap_values(
         explainer.shap_values(sample[FEATURE_COLUMNS]),

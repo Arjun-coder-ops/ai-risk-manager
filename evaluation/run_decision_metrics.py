@@ -9,7 +9,6 @@ import os
 import sys
 from typing import Any
 
-import joblib
 import pandas as pd
 
 
@@ -18,6 +17,7 @@ MODEL_DIR = os.path.join(REPO_ROOT, "model")
 if MODEL_DIR not in sys.path:
     sys.path.insert(0, MODEL_DIR)
 
+from artifact_integrity import load_trusted_model  # noqa: E402
 from features import FEATURE_COLUMNS, FEATURE_SCHEMA_VERSION  # noqa: E402
 from split import time_split  # noqa: E402
 
@@ -68,7 +68,7 @@ def run(output_path: str = DEFAULT_OUTPUT, *, bootstrap_resamples: int = 200) ->
         metadata = json.load(handle)
     if metadata.get("feature_schema_version") != FEATURE_SCHEMA_VERSION or metadata.get("feature_columns") != FEATURE_COLUMNS:
         raise RuntimeError("Frozen model artifact is incompatible with the current feature contract.")
-    model = joblib.load(MODEL_PATH)
+    model = load_trusted_model(MODEL_PATH)
     featured = pd.read_csv(FEATURES_PATH, parse_dates=["date"])
     _, _, test = time_split(featured)
     labels = test["label_fraud_spike"].to_numpy(dtype=int)

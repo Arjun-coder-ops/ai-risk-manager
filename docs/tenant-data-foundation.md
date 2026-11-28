@@ -243,8 +243,8 @@ stored in application code for the bundled model. For a new approved model,
 independently verify its digest and provide it as `TRUSTED_MODEL_SHA256` via
 trusted deployment configuration. The loader hashes and deserializes the same
 bytes. A digest is not a signature: an attacker who can change both the model
-and the code or trusted configuration can bypass this check. Offline evaluation
-scripts still require trusted local artifacts and do not use this serving gate.
+and the code or trusted configuration can bypass this check. Frozen-model
+evaluation scripts also enforce the same trusted digest before loading.
 Native authentication and membership routes enforce the configured
 `MAX_REQUEST_BYTES` limit on received body bytes, including streamed requests
 without a declared content length. Other routes retain the Flask limit.

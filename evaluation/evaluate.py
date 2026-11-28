@@ -12,11 +12,11 @@ import json
 import os
 import sys
 
-import joblib
 import pandas as pd
 from sklearn.metrics import confusion_matrix, precision_recall_fscore_support, roc_auc_score, average_precision_score
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "model"))
+from artifact_integrity import load_trusted_model  # noqa: E402
 from features import FEATURE_COLUMNS  # noqa: E402
 from split import time_split  # noqa: E402
 from cost_model import CostAssumptions, evaluate_cost  # noqa: E402
@@ -47,7 +47,7 @@ def evaluate_at_threshold(y_true, scores, threshold, label):
 def main():
     with open(META_PATH) as f:
         meta = json.load(f)
-    model = joblib.load(MODEL_PATH)
+    model = load_trusted_model(MODEL_PATH)
 
     df = pd.read_csv(FEATURES_PATH, parse_dates=["date"])
     _, _, test = time_split(df)

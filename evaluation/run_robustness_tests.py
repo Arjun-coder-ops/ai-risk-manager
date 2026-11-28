@@ -10,7 +10,6 @@ import os
 import sys
 from typing import Any
 
-import joblib
 import numpy as np
 import pandas as pd
 
@@ -24,6 +23,7 @@ try:  # Supports CLI execution and package-style imports.
     from evaluation.ood_benchmark import run_ood_benchmark  # noqa: E402
 except ModuleNotFoundError:  # pragma: no cover - exercised by CLI invocation.
     from ood_benchmark import run_ood_benchmark  # noqa: E402
+from artifact_integrity import load_trusted_model  # noqa: E402
 from features import FEATURE_COLUMNS, FEATURE_SCHEMA_VERSION, build_features  # noqa: E402
 from simulator import SimulationConfig, generate_simulation  # noqa: E402
 
@@ -126,7 +126,7 @@ def run(output_path: str = DEFAULT_OUTPUT) -> dict[str, Any]:
         metadata = json.load(handle)
     if metadata.get("feature_schema_version") != FEATURE_SCHEMA_VERSION or metadata.get("feature_columns") != FEATURE_COLUMNS:
         raise RuntimeError("Frozen model artifact is incompatible with the current feature contract.")
-    model = joblib.load(MODEL_PATH)
+    model = load_trusted_model(MODEL_PATH)
 
     severity_config = _simulation_config("unseen_high_severity")
     severity_result = generate_simulation(severity_config)

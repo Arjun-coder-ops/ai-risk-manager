@@ -15,7 +15,6 @@ import os
 import sys
 from typing import Any
 
-import joblib
 import pandas as pd
 
 
@@ -24,6 +23,7 @@ MODEL_DIR = os.path.join(REPO_ROOT, "model")
 if MODEL_DIR not in sys.path:
     sys.path.insert(0, MODEL_DIR)
 
+from artifact_integrity import load_trusted_model  # noqa: E402
 from features import FEATURE_COLUMNS, FEATURE_SCHEMA_VERSION  # noqa: E402
 from policy import ThreeActionPolicy, evaluate_three_action_policy, load_policy  # noqa: E402
 from split import time_split  # noqa: E402
@@ -57,7 +57,7 @@ def run(output_path: str = DEFAULT_OUTPUT) -> dict[str, Any]:
 
     featured = pd.read_csv(FEATURES_PATH, parse_dates=["date"])
     _, validation, _ = time_split(featured)
-    model = joblib.load(MODEL_PATH)
+    model = load_trusted_model(MODEL_PATH)
     scores = model.predict_proba(validation[FEATURE_COLUMNS])[:, 1]
     labels = validation["label_fraud_spike"].to_numpy(dtype=int)
 

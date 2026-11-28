@@ -1,6 +1,7 @@
 """Serving must check the trusted digest before deserializing an artifact."""
 
 import hashlib
+import json
 from pathlib import Path
 
 import pytest
@@ -49,3 +50,28 @@ def test_risk_engine_rejects_tampered_model_before_loading(tmp_path, monkeypatch
     monkeypatch.setattr(artifact_integrity.joblib, "load", lambda _: pytest.fail("tampered model was deserialized"))
     with pytest.raises(RiskEngineError, match="trusted SHA-256"):
         RiskEngine(model_path=str(artifact))
+
+
+def test_offline_evaluation_rejects_tampered_model_before_loading(tmp_path, monkeypatch):
+    from evaluation import evaluate
+    from artifact_integrity import ArtifactIntegrityError
+
+    artifact = tmp_path / "model.joblib"
+    artifact.write_bytes(b"tampered")
+    monkeypatch.delenv("TRUSTED_MODEL_SHA256", raising=False)
+    monkeypatch.setattr(evaluate, "MODEL_PATH", str(artifact))
+    monkeypatch.setattr(artifact_integrity.joblib, "load", lambda _: pytest.fail("tampered model was deserialized"))
+    with pytest.raises(ArtifactIntegrityError, match="trusted SHA-256"):
+        evaluate.main()
+
+
+def test_offline_evaluation_accepts_bundled_model(tmp_path, monkeypatch):
+    from evaluation import evaluate
+
+    output = tmp_path / "results.json"
+    monkeypatch.delenv("TRUSTED_MODEL_SHA256", raising=False)
+    monkeypatch.setattr(evaluate, "OUT_PATH", str(output))
+    evaluate.main()
+    result = json.loads(output.read_text(encoding="utf-8"))
+    assert result["model_version"]
+    assert 0 <= result["pr_auc"] <= 1
