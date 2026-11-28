@@ -32,6 +32,7 @@ from backend.models import (
     MerchantDayObservation,
     RiskAssessment,
     TransactionRecord,
+    User,
 )
 from backend.transaction_validation import TransactionValidationError, validate_transactions
 from backend.tenant_auth import TenantAuthError, login as tenant_login, register_bootstrap
@@ -1182,9 +1183,10 @@ def assign_case(case_id: str):
     if g.principal.role != "admin" and assigned_user_id not in (None, g.principal.user_id):
         return api_error("Non-admin investigators may only assign a case to themselves or unassign it.", 403)
     if assigned_user_id is not None:
-        assignee = g.db.scalar(select(Membership).where(
+        assignee = g.db.scalar(select(Membership).join(User, User.id == Membership.user_id).where(
             Membership.organization_id == g.principal.organization_id,
             Membership.user_id == assigned_user_id,
+            User.is_active.is_(True),
         ))
         if assignee is None:
             return api_error("Assignee must have an active membership in this organization.", 422)

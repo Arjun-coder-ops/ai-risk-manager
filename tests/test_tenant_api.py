@@ -653,6 +653,29 @@ class TestTenantRiskAssessmentAndCases:
             "case.transitioned",
         ]
 
+    def test_case_assignment_rejects_an_inactive_member_without_recording_an_event(self, client, monkeypatch):
+        token, assessment = self._create_case(client, monkeypatch, "inactive-assignee")
+        organization_id = client.get("/api/v1/auth/me", headers=auth_headers(token)).get_json()["organization_id"]
+        investigator_token = create_member_token(organization_id, "inactive-assignee@example.test", "investigator")
+        investigator_id = client.get("/api/v1/auth/me", headers=auth_headers(investigator_token)).get_json()["user_id"]
+        session = get_session()
+        try:
+            session.get(User, investigator_id).is_active = False
+            session.commit()
+        finally:
+            session.close()
+        case_id = assessment["case_id"]
+        response = client.post(
+            f"/api/v1/cases/{case_id}/assignment",
+            json={"assigned_user_id": investigator_id}, headers=auth_headers(token),
+        )
+        assert response.status_code == 422
+        assert "active membership" in response.get_json()["reason"]
+        case = client.get(f"/api/v1/cases/{case_id}", headers=auth_headers(token)).get_json()
+        assert case["assigned_user_id"] is None
+        events = client.get(f"/api/v1/cases/{case_id}/events", headers=auth_headers(token)).get_json()["events"]
+        assert [event["event_type"] for event in events] == ["case.created_from_risk_assessment"]
+
     def test_risk_assessment_rejects_unknown_fields_and_unknown_merchant(self, client, monkeypatch):
         monkeypatch.setitem(application.app.extensions, "risk_engine", DeterministicRiskEngine())
         token = register(client, "assessment-validation")["access_token"]

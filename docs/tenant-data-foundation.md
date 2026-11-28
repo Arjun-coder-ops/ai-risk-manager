@@ -165,8 +165,8 @@ Cases support `OPEN`, `IN_REVIEW`, `ESCALATED`, `RESOLVED`, and
 `FALSE_POSITIVE`. The allowed transitions are deliberately one-way from the
 terminal states. Resolving a case requires both a final decision and an
 analyst note. Assignment and every status transition create immutable event
-records as well as a tenant-scoped audit event. Admins can assign any active
-member of the organization; analysts and investigators can assign only
+records as well as a tenant-scoped audit event. Admins can assign any member
+whose account is active in the organization; analysts and investigators can assign only
 themselves or unassign. `investigator` is an explicit case-work role: it can
 assign/transition its own cases and submit feedback, but cannot administer
 memberships, verify feedback, create assessments, or ingest data. `viewer` has
