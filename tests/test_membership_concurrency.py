@@ -7,6 +7,7 @@ from uuid import uuid4
 
 import pytest
 from sqlalchemy import select
+from sqlalchemy.engine import make_url
 
 from backend import tenant_members
 from backend.auth import Principal
@@ -20,6 +21,8 @@ def member_database(request, tmp_path):
         url = os.environ.get("MEMBERSHIP_TEST_DATABASE_URL")
         if not url:
             pytest.skip("Set MEMBERSHIP_TEST_DATABASE_URL to an isolated PostgreSQL test database")
+        if make_url(url).get_backend_name() != "postgresql":
+            pytest.fail("MEMBERSHIP_TEST_DATABASE_URL must point to PostgreSQL")
     else:
         url = f"sqlite:///{(tmp_path / 'members.db').as_posix()}"
     configure_database(url)

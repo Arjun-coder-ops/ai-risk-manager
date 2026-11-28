@@ -239,6 +239,9 @@ against an isolated, disposable PostgreSQL database by setting
 `MEMBERSHIP_TEST_DATABASE_URL` and running
 `python -m pytest tests/test_membership_concurrency.py -q`. The tests create
 tables and records in that database; do not point them at production data.
+The `Membership concurrency` GitHub Actions workflow runs the PostgreSQL
+cases against an isolated PostgreSQL 16 service for pushes and pull requests.
+It checks this invariant only; it is not a full integration or ML test suite.
 
 The service does not yet claim a completed FastAPI migration: ingestion,
 scoring, case workflow, and audit route groups still
