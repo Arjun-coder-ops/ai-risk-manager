@@ -7,12 +7,13 @@ import asyncio
 import httpx
 import pytest
 from pydantic import ValidationError
+from sqlalchemy.exc import SQLAlchemyError
 from werkzeug.security import generate_password_hash
 
 from backend.asgi import app, legacy_app_module
 from backend.auth import issue_access_token
 from backend.database import configure_database, create_schema, get_session
-from backend.models import Membership, Organization, User
+from backend.models import Membership, Merchant, Organization, User
 from backend.schemas import ErrorResponse, HealthResponse, PrincipalResponse, ReadinessChecks, ReadinessResponse, TokenResponse
 
 
@@ -268,6 +269,69 @@ def test_native_member_write_rate_limit_and_payload_validation(native_principal,
     )
     assert first.status_code == 404
     assert blocked.status_code == 429
+
+
+def test_native_merchant_listing_matches_flask_and_isolates_tenants(native_principal):
+    session = get_session()
+    try:
+        foreign = Organization(name="Foreign", slug="foreign-merchant-test")
+        session.add(foreign)
+        session.flush()
+        session.add_all([
+            Merchant(organization_id=native_principal["organization_id"], external_id="M003", display_name="Three"),
+            Merchant(organization_id=native_principal["organization_id"], external_id="M001", display_name=None),
+            Merchant(organization_id=native_principal["organization_id"], external_id="M002", display_name="Two"),
+            Merchant(organization_id=foreign.id, external_id="FOREIGN", display_name="Secret"),
+        ])
+        viewer = User(email="merchant-viewer@example.test", password_hash=generate_password_hash("test-password"))
+        foreign_viewer = User(email="foreign-viewer@example.test", password_hash=generate_password_hash("test-password"))
+        session.add_all([viewer, foreign_viewer])
+        session.flush()
+        membership = Membership(organization_id=native_principal["organization_id"], user_id=viewer.id, role="viewer")
+        foreign_membership = Membership(organization_id=foreign.id, user_id=foreign_viewer.id, role="viewer")
+        session.add_all([membership, foreign_membership])
+        session.commit()
+        with legacy_app_module.app.app_context():
+            token = issue_access_token(viewer, membership)
+            foreign_token = issue_access_token(foreign_viewer, foreign_membership)
+    finally:
+        session.close()
+
+    headers = {"Authorization": f"Bearer {token}", "X-Request-ID": "merchant-test-123"}
+    assert asgi_get("/api/v1/merchants").status_code == 401
+    paths = [
+        "/api/v1/merchants", "/api/v1/merchants?page=2&limit=1",
+        "/api/v1/merchants?page=99&limit=500", "/api/v1/merchants?limit=-9",
+        "/api/v1/merchants?page=2&page=1&limit=1&limit=5",
+        "/api/v1/merchants?page=0", "/api/v1/merchants?limit=bad",
+    ]
+    with legacy_app_module.app.test_client() as client:
+        for path in paths:
+            native = asgi_get(path, headers=headers)
+            legacy = client.get(path, headers=headers)
+            assert native.status_code == legacy.status_code
+            assert native.json() == legacy.get_json()
+            assert native.headers["X-Request-ID"] == "merchant-test-123"
+
+    listing = asgi_get("/api/v1/merchants", headers=headers).json()
+    assert [item["merchant_id"] for item in listing["merchants"]] == ["M001", "M002", "M003"]
+    assert listing["pagination"] == {"page": 1, "limit": 50, "total": 3, "total_pages": 1}
+    foreign_listing = asgi_get("/api/v1/merchants", headers={"Authorization": f"Bearer {foreign_token}"}).json()
+    assert [item["merchant_id"] for item in foreign_listing["merchants"]] == ["FOREIGN"]
+    assert foreign_listing["pagination"]["total"] == 1
+
+
+def test_native_merchant_listing_handles_database_failure(native_principal, monkeypatch):
+    from backend import asgi
+
+    def unavailable():
+        raise SQLAlchemyError("sensitive database detail")
+
+    monkeypatch.setattr(asgi, "get_session", unavailable)
+    response = asgi_get("/api/v1/merchants", headers={"Authorization": f"Bearer {native_principal['token']}"})
+    assert response.status_code == 503
+    assert response.json()["reason"] == "Merchant dependency is unavailable."
+    assert "sensitive" not in response.text
 
 
 @pytest.mark.parametrize("path", ["/api/v1/auth/login", "/api/v1/members"])

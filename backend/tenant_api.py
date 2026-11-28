@@ -35,6 +35,7 @@ from backend.models import (
 )
 from backend.transaction_validation import TransactionValidationError, validate_transactions
 from backend.tenant_auth import TenantAuthError, login as tenant_login, register_bootstrap
+from backend.tenant_merchants import list_tenant_merchants, merchant_pagination
 from backend.tenant_members import (
     TenantMembershipError,
     change_membership_role as change_tenant_membership_role,
@@ -820,18 +821,10 @@ def get_ingestion(batch_id: str):
 @require_auth()
 def list_merchants():
     try:
-        page, limit = pagination_parameters()
+        page, limit = merchant_pagination(request.args.get("page", 1), request.args.get("limit", 50))
     except ValueError as exc:
         return api_error(str(exc), 400)
-    conditions = (Merchant.organization_id == g.principal.organization_id,)
-    total = int(g.db.scalar(select(func.count()).select_from(Merchant).where(*conditions)) or 0)
-    merchants = g.db.scalars(select(Merchant).where(
-        *conditions
-    ).order_by(Merchant.external_id).offset((page - 1) * limit).limit(limit)).all()
-    return jsonify({"merchants": [
-        {"id": merchant.id, "merchant_id": merchant.external_id, "display_name": merchant.display_name}
-        for merchant in merchants
-    ], "pagination": pagination_payload(page=page, limit=limit, total=total)})
+    return jsonify(list_tenant_merchants(g.db, g.principal.organization_id, page=page, limit=limit))
 
 
 @tenant_api.route("/risk-assessments", methods=["POST"])

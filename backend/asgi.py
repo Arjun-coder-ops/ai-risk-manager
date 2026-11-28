@@ -20,6 +20,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from backend.auth import AuthenticationError, Principal, authenticate_access_token
+from backend.database import get_session
 from backend.request_controls import request_id_from_header
 from backend.schemas import (
     ErrorResponse,
@@ -28,6 +29,7 @@ from backend.schemas import (
     LoginRequest,
     MemberListResponse,
     MemberResponse,
+    MerchantListResponse,
     PrincipalResponse,
     ReadinessChecks,
     ReadinessResponse,
@@ -36,6 +38,7 @@ from backend.schemas import (
     TokenResponse,
 )
 from backend.tenant_auth import TenantAuthError, login as tenant_login, register_bootstrap
+from backend.tenant_merchants import list_tenant_merchants, merchant_pagination
 from backend.tenant_members import (
     MemberRecord,
     TenantMembershipError,
@@ -357,6 +360,32 @@ def delete_member(
     except TenantMembershipError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.reason) from None
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@app.get(
+    "/api/v1/merchants",
+    response_model=MerchantListResponse,
+    responses={400: {"model": ErrorResponse}, 401: {"model": ErrorResponse}, 503: {"model": ErrorResponse}},
+)
+def merchants(request: Request, principal: Principal = Depends(native_principal)) -> MerchantListResponse:
+    """List only the authenticated tenant's merchants using the legacy pagination contract."""
+    try:
+        # Flask's MultiDict.get returns the first value for repeated parameters.
+        page_values = request.query_params.getlist("page")
+        limit_values = request.query_params.getlist("limit")
+        page, limit = merchant_pagination(page_values[0] if page_values else 1, limit_values[0] if limit_values else 50)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+    session = None
+    try:
+        session = get_session()
+        result = list_tenant_merchants(session, principal.organization_id, page=page, limit=limit)
+        return MerchantListResponse.model_validate(result)
+    except SQLAlchemyError:
+        raise HTTPException(status_code=503, detail="Merchant dependency is unavailable.") from None
+    finally:
+        if session is not None:
+            session.close()
 
 
 @app.get("/api/v1/docs", include_in_schema=False)

@@ -90,6 +90,24 @@ class MemberListResponse(StrictResponseModel):
     members: list[MemberResponse]
 
 
+class MerchantResponse(StrictResponseModel):
+    id: str
+    merchant_id: str
+    display_name: str | None
+
+
+class PaginationResponse(StrictResponseModel):
+    page: int
+    limit: int
+    total: int
+    total_pages: int
+
+
+class MerchantListResponse(StrictResponseModel):
+    merchants: list[MerchantResponse]
+    pagination: PaginationResponse
+
+
 class HealthResponse(StrictResponseModel):
     status: Literal["ok", "degraded"]
     model_version: str | None = None

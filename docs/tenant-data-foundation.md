@@ -230,6 +230,9 @@ the same transaction. This protects against concurrent membership changes
 through this service; direct database writes and future user-deactivation paths
 must also honor the invariant. SQLite remains unsuitable for a multi-user
 production deployment.
+`GET /api/v1/merchants` is also served natively by FastAPI; both adapters share
+the tenant-scoped query and pagination behavior, including the legacy limit
+clamping and invalid-parameter error responses.
 Native authentication and membership routes enforce the configured
 `MAX_REQUEST_BYTES` limit on received body bytes, including streamed requests
 without a declared content length. Other routes retain the Flask limit.
