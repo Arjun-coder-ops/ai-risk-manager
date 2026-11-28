@@ -1,0 +1,44 @@
+# Frontend design contract
+
+The user chose ECC's frontend design guidance in place of Google Stitch. ECC
+provides design and engineering workflows; it does not itself generate Stitch
+screens. This document records the first implementation slice; it does not
+claim the complete frontend is delivered.
+
+## Product and audience
+
+The first slice serves risk analysts and investigators who need to sign in to
+an organization and locate its merchants. Their primary action is opening the
+merchant list; investigation and model-lifecycle screens follow as separate
+milestones. Organization data must come from the authenticated `/api/v1`
+endpoints. The existing static dashboard is a synthetic-only demo and remains
+separate from tenant workflows.
+
+## Direction
+
+Use a quiet, dense operational interface: warm neutral surfaces, charcoal text,
+clear table hierarchy, restrained risk colors, and a persistent context label
+showing the organization and role. Avoid fabricated portfolio totals and
+misleading health or fraud claims. The design should feel like a working risk
+desk rather than a marketing page. This follows the master's fintech direction
+and ECC's guidance for repeated operational workflows.
+
+## Checkable constraints
+
+- Test desktop at 1440×900 and mobile at 390×844; keep controls readable and
+  usable without horizontal page overflow.
+- Login uses labeled email, password, and organization slug controls; report
+  errors without exposing internal details. Do not store credentials in source.
+- Only display tenant merchants returned by the API. Preserve server-side
+  pagination and show meaningful loading, empty, and error states.
+- Expose a clear sign-out control. Expired or revoked access must return the
+  user to authentication, without claiming the server session was revoked.
+- Keyboard focus is visible; labels and status messages are accessible; honor
+  reduced-motion preferences.
+- Navigation must not imply that unfinished workflows already work.
+
+## Required state review
+
+Record screenshots and observations for loading, empty, error, partial,
+success, and permission states before claiming the UI is verified. If a state
+cannot be exercised, record it as untested rather than passing the design gate.

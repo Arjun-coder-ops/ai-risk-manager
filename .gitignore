@@ -8,3 +8,5 @@ data/*.db
 *.egg-info/
 .DS_Store
 node_modules/
+frontend-app/dist/
+frontend-app/evidence/

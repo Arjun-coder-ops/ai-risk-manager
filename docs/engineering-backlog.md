@@ -35,8 +35,8 @@ verified. The current evaluation data is synthetic.
 3. **ML lifecycle:** add traceable experiment runs, a model release registry,
    promotion gates, controlled rollback, and observed drift/quality monitoring.
    Record real operational measurements rather than inventing them.
-4. **Product frontend:** audit the existing static dashboard; design the
-   requested information architecture and major screens in Stitch; implement
+4. **Product frontend:** audit the existing static dashboard; use ECC's local
+   frontend design guidance for the requested information architecture and screens; implement
    accessible, responsive frontend workflows against real APIs or explicitly
    labeled demonstration data. Exercise the end-to-end investigation flow.
 5. **Quality gates:** broaden CI to formatting, linting, types, full tests,

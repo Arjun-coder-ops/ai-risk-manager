@@ -312,6 +312,15 @@ value from `.env`. A hash protects against an unexpected artifact change only
 when the code and configuration holding the trusted digest are protected.
 The frozen-model evaluation scripts apply the same digest check.
 
+The new React frontend is an early tenant-workspace slice with sign-in and a
+paginated merchant directory. Start the API as above, then run
+`cd frontend-app && npm ci && npm run dev` and open the local Vite URL. Vite
+proxies `/api` to the API on port 8000. For a separately hosted API, set
+`VITE_API_BASE` at build time and configure the backend's allowed origin.
+The token is kept in browser memory and is lost on reload; signing out clears
+the local token but does not revoke the server-issued token. An existing tenant
+account is required. The static synthetic demo remains in `frontend/`.
+
 The API accepts browser requests only from the comma-separated origins in
 `ALLOWED_ORIGINS` (default: `http://localhost:3000,http://127.0.0.1:3000`).
 Set it explicitly when using another local frontend origin, for example:
