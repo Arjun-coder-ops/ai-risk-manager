@@ -25,8 +25,8 @@ verified. The current evaluation data is synthetic.
 
 ## Priority work
 
-1. **Correctness and security:** integrate case version checks into the future
-   frontend; review remaining concurrency paths and each migrated route's
+1. **Correctness and security:** case transitions in the React investigation
+   workspace now submit the case version; review remaining concurrency paths and each migrated route's
    authorization and data isolation. Make audit
    retention and tamper-evidence explicit and verifiable.
 2. **Backend workflow:** continue moving remaining ingestion, assessment,

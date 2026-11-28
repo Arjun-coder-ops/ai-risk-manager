@@ -312,8 +312,9 @@ value from `.env`. A hash protects against an unexpected artifact change only
 when the code and configuration holding the trusted digest are protected.
 The frozen-model evaluation scripts apply the same digest check.
 
-The new React frontend is an early tenant-workspace slice with sign-in and a
-paginated merchant directory. Start the API as above, then run
+The new React frontend is an early tenant-workspace slice with sign-in, a
+paginated merchant directory, and an investigation workspace for viewing cases,
+activity, comments, and status changes. Start the API as above, then run
 `cd frontend-app && npm ci && npm run dev` and open the local Vite URL. Vite
 proxies `/api` to the API on port 8000. For a separately hosted API, set
 `VITE_API_BASE` at build time and configure the backend's allowed origin.

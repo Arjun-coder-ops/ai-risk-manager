@@ -53,4 +53,12 @@ describe('merchant workspace', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText('No merchants yet')).toBeTruthy();
   });
+  it('opens the investigation workspace from navigation', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(response(session)).mockResolvedValueOnce(response({ merchants: [], pagination: { page: 1, total: 0, total_pages: 0 } })).mockResolvedValueOnce(response({ cases: [], pagination: { page: 1, total: 0, total_pages: 0 } }));
+    vi.stubGlobal('fetch', fetchMock); render(<App />); submitLogin();
+    await screen.findByText('No merchants yet');
+    fireEvent.click(screen.getByRole('button', { name: 'Investigations' }));
+    expect(await screen.findByText('No cases yet')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Investigations' }).getAttribute('aria-current')).toBe('page');
+  });
 });

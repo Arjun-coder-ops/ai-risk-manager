@@ -36,6 +36,12 @@ and ECC's guidance for repeated operational workflows.
 - Keyboard focus is visible; labels and status messages are accessible; honor
   reduced-motion preferences.
 - Navigation must not imply that unfinished workflows already work.
+- The investigation workspace shows tenant cases and their recorded activity,
+  supports comments and permitted status changes, and requires a decision and
+  note for terminal transitions. Updates include the displayed case version;
+  stale or uncertain updates require a refresh before another action.
+- Read-only roles can inspect cases without mutation controls. Model scores are
+  displayed as scores, not as probabilities of fraud.
 
 ## Required state review
 
