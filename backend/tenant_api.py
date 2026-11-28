@@ -36,7 +36,9 @@ from backend.models import (
 from backend.transaction_validation import TransactionValidationError, validate_transactions
 from backend.tenant_auth import TenantAuthError, login as tenant_login, register_bootstrap
 from backend.tenant_ingestions import get_tenant_batch, serialize_batch
-from backend.tenant_merchants import list_tenant_merchants, merchant_pagination
+from backend.tenant_merchants import list_tenant_merchants
+from backend.tenant_audit import list_tenant_audit_events
+from backend.pagination import parse_pagination
 from backend.tenant_members import (
     TenantMembershipError,
     change_membership_role as change_tenant_membership_role,
@@ -806,7 +808,7 @@ def get_ingestion(batch_id: str):
 @require_auth()
 def list_merchants():
     try:
-        page, limit = merchant_pagination(request.args.get("page", 1), request.args.get("limit", 50))
+        page, limit = parse_pagination(request.args.get("page", 1), request.args.get("limit", 50))
     except ValueError as exc:
         return api_error(str(exc), 400)
     return jsonify(list_tenant_merchants(g.db, g.principal.organization_id, page=page, limit=limit))
@@ -1274,12 +1276,4 @@ def list_audit_events():
         page, limit = pagination_parameters()
     except ValueError as exc:
         return api_error(str(exc), 400)
-    conditions = (AuditEvent.organization_id == g.principal.organization_id,)
-    total = int(g.db.scalar(select(func.count()).select_from(AuditEvent).where(*conditions)) or 0)
-    events = g.db.scalars(select(AuditEvent).where(
-        *conditions
-    ).order_by(AuditEvent.created_at.desc()).offset((page - 1) * limit).limit(limit)).all()
-    return jsonify({"events": [{
-        "id": event.id, "action": event.action, "entity_type": event.entity_type,
-        "entity_id": event.entity_id, "payload": event.payload, "created_at": event.created_at.isoformat(),
-    } for event in events], "pagination": pagination_payload(page=page, limit=limit, total=total)})
+    return jsonify(list_tenant_audit_events(g.db, g.principal.organization_id, page=page, limit=limit))

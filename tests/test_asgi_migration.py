@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import datetime, timezone
 
 import httpx
 import pytest
@@ -13,7 +14,7 @@ from werkzeug.security import generate_password_hash
 from backend.asgi import app, legacy_app_module
 from backend.auth import issue_access_token
 from backend.database import configure_database, create_schema, get_session
-from backend.models import IngestionBatch, Membership, Merchant, Organization, User
+from backend.models import AuditEvent, IngestionBatch, Membership, Merchant, Organization, User
 from backend.schemas import ErrorResponse, HealthResponse, PrincipalResponse, ReadinessChecks, ReadinessResponse, TokenResponse
 
 
@@ -398,6 +399,55 @@ def test_native_ingestion_status_handles_database_failure(native_principal, monk
     response = asgi_get("/api/v1/ingestions/example", headers={"Authorization": f"Bearer {native_principal['token']}"})
     assert response.status_code == 503
     assert response.json()["reason"] == "Ingestion dependency is unavailable."
+    assert "sensitive" not in response.text
+
+
+def test_native_audit_events_match_flask_and_isolate_tenants(native_principal):
+    session = get_session()
+    try:
+        foreign = Organization(name="Foreign audit", slug="foreign-audit-test")
+        viewer = User(email="audit-viewer@example.test", password_hash=generate_password_hash("test-password"))
+        session.add_all([foreign, viewer])
+        session.flush()
+        viewer_membership = Membership(organization_id=native_principal["organization_id"], user_id=viewer.id, role="viewer")
+        session.add(viewer_membership)
+        created_at = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        session.add_all([
+            AuditEvent(id=f"audit-{i}", organization_id=native_principal["organization_id"], action="test.action", entity_type="test", entity_id=None, payload={"n": i}, created_at=created_at)
+            for i in range(3)
+        ])
+        session.add(AuditEvent(id="foreign-event", organization_id=foreign.id, action="foreign.action", entity_type="test", payload={}, created_at=created_at))
+        session.commit()
+        with legacy_app_module.app.app_context():
+            token = issue_access_token(viewer, viewer_membership)
+    finally:
+        session.close()
+
+    headers = {"Authorization": f"Bearer {token}", "X-Request-ID": "audit-test-12345"}
+    assert asgi_get("/api/v1/audit-events").status_code == 401
+    paths = ["/api/v1/audit-events", "/api/v1/audit-events?page=2&limit=1", "/api/v1/audit-events?limit=500", "/api/v1/audit-events?page=0", "/api/v1/audit-events?limit=bad", "/api/v1/audit-events?page=2&page=1&limit=1"]
+    with legacy_app_module.app.test_client() as client:
+        for path in paths:
+            native = asgi_get(path, headers=headers)
+            legacy = client.get(path, headers=headers)
+            assert native.status_code == legacy.status_code
+            assert native.json() == legacy.get_json()
+            assert native.headers["X-Request-ID"] == "audit-test-12345"
+    listing = asgi_get("/api/v1/audit-events", headers=headers).json()
+    assert [event["id"] for event in listing["events"]] == ["audit-2", "audit-1", "audit-0"]
+    assert listing["pagination"]["total"] == 3
+
+
+def test_native_audit_events_handles_database_failure(native_principal, monkeypatch):
+    from backend import asgi
+
+    def unavailable():
+        raise SQLAlchemyError("sensitive database detail")
+
+    monkeypatch.setattr(asgi, "get_session", unavailable)
+    response = asgi_get("/api/v1/audit-events", headers={"Authorization": f"Bearer {native_principal['token']}"})
+    assert response.status_code == 503
+    assert response.json()["reason"] == "Audit dependency is unavailable."
     assert "sensitive" not in response.text
 
 

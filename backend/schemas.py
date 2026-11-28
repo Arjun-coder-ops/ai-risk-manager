@@ -108,6 +108,20 @@ class MerchantListResponse(StrictResponseModel):
     pagination: PaginationResponse
 
 
+class AuditEventResponse(StrictResponseModel):
+    id: str
+    action: str
+    entity_type: str
+    entity_id: str | None
+    payload: dict[str, Any]
+    created_at: str
+
+
+class AuditEventListResponse(StrictResponseModel):
+    events: list[AuditEventResponse]
+    pagination: PaginationResponse
+
+
 class IngestionBatchResponse(StrictResponseModel):
     id: str
     status: str

@@ -236,6 +236,8 @@ clamping and invalid-parameter error responses.
 `GET /api/v1/ingestions/{batch_id}` also uses a native route and a shared
 tenant-scoped lookup. The published batch schema describes `error_summary` as
 an object or null, matching CSV and transaction worker responses.
+`GET /api/v1/audit-events` is native as well and sorts equal timestamps by
+event ID to make pagination deterministic.
 Native authentication and membership routes enforce the configured
 `MAX_REQUEST_BYTES` limit on received body bytes, including streamed requests
 without a declared content length. Other routes retain the Flask limit.
@@ -250,8 +252,8 @@ concurrency cases against an isolated PostgreSQL 16 service and runs the
 FastAPI, tenant API, and backend operations tests for pushes and pull requests.
 It is not a full integration or ML test suite.
 
-The service does not yet claim a completed FastAPI migration: ingestion,
-scoring, case workflow, and audit route groups still
+The service does not yet claim a completed FastAPI migration: ingestion writes,
+scoring, and case workflow route groups still
 run via the compatibility adapter. Replacing every route before it has typed
 contract coverage would create a risky parallel API surface. The next backend
 migration increment must move route groups behind the published contract with

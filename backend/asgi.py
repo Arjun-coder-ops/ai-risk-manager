@@ -21,8 +21,10 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from backend.auth import AuthenticationError, Principal, authenticate_access_token
 from backend.database import get_session
+from backend.pagination import parse_pagination
 from backend.request_controls import request_id_from_header
 from backend.schemas import (
+    AuditEventListResponse,
     ErrorResponse,
     GrantMembershipRequest,
     HealthResponse,
@@ -40,7 +42,8 @@ from backend.schemas import (
 )
 from backend.tenant_auth import TenantAuthError, login as tenant_login, register_bootstrap
 from backend.tenant_ingestions import get_tenant_batch, serialize_batch
-from backend.tenant_merchants import list_tenant_merchants, merchant_pagination
+from backend.tenant_merchants import list_tenant_merchants
+from backend.tenant_audit import list_tenant_audit_events
 from backend.tenant_members import (
     MemberRecord,
     TenantMembershipError,
@@ -375,7 +378,7 @@ def merchants(request: Request, principal: Principal = Depends(native_principal)
         # Flask's MultiDict.get returns the first value for repeated parameters.
         page_values = request.query_params.getlist("page")
         limit_values = request.query_params.getlist("limit")
-        page, limit = merchant_pagination(page_values[0] if page_values else 1, limit_values[0] if limit_values else 50)
+        page, limit = parse_pagination(page_values[0] if page_values else 1, limit_values[0] if limit_values else 50)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
     session = None
@@ -385,6 +388,31 @@ def merchants(request: Request, principal: Principal = Depends(native_principal)
         return MerchantListResponse.model_validate(result)
     except SQLAlchemyError:
         raise HTTPException(status_code=503, detail="Merchant dependency is unavailable.") from None
+    finally:
+        if session is not None:
+            session.close()
+
+
+@app.get(
+    "/api/v1/audit-events",
+    response_model=AuditEventListResponse,
+    responses={400: {"model": ErrorResponse}, 401: {"model": ErrorResponse}, 503: {"model": ErrorResponse}},
+)
+def audit_events(request: Request, principal: Principal = Depends(native_principal)) -> AuditEventListResponse:
+    """List audit events belonging to the current organization."""
+    try:
+        pages = request.query_params.getlist("page")
+        limits = request.query_params.getlist("limit")
+        page, limit = parse_pagination(pages[0] if pages else 1, limits[0] if limits else 50)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+    session = None
+    try:
+        session = get_session()
+        result = list_tenant_audit_events(session, principal.organization_id, page=page, limit=limit)
+        return AuditEventListResponse.model_validate(result)
+    except SQLAlchemyError:
+        raise HTTPException(status_code=503, detail="Audit dependency is unavailable.") from None
     finally:
         if session is not None:
             session.close()
