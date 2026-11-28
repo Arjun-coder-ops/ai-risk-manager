@@ -219,8 +219,16 @@ bounded process-local rate limit and controlled error envelope. Bootstrap
 registration remains a deliberately disabled-by-default local setup escape
 hatch, not public production onboarding.
 
+The membership administration routes now also run natively in FastAPI, with
+strict request and response schemas and a shared transactional membership
+service used by both API surfaces. They recheck administrator membership,
+scope changes to the caller's organization, record audit events, and apply the
+existing process-local write rate limit. The last-admin check is not yet safe
+against concurrent administrator removals; do not rely on it as a production
+concurrency guarantee.
+
 The service does not yet claim a completed FastAPI migration: ingestion,
-scoring, case workflow, membership management, and audit route groups still
+scoring, case workflow, and audit route groups still
 run via the compatibility adapter. Replacing every route before it has typed
 contract coverage would create a risky parallel API surface. The next backend
 migration increment must move route groups behind the published contract with

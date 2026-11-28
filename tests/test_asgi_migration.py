@@ -194,6 +194,82 @@ def test_native_auth_rate_limit_returns_a_controlled_error(native_principal, mon
     assert blocked.headers["X-RateLimit-Remaining"] == "0"
 
 
+def test_native_member_routes_enforce_tenant_roles_and_revoke_access(native_principal):
+    admin_headers = {"Authorization": f"Bearer {native_principal['token']}"}
+    candidate = asgi_request(
+        "/api/v1/auth/register",
+        method="POST",
+        json={
+            "email": "member@example.test",
+            "password": "a-long-native-test-password",
+            "organization_name": "Other Organization",
+            "organization_slug": "other-organization",
+        },
+    )
+    assert candidate.status_code == 201
+    candidate_data = candidate.json()
+    candidate_id = candidate_data["user"]["id"]
+    other_headers = {"Authorization": f"Bearer {candidate_data['access_token']}"}
+
+    assert asgi_get("/api/v1/members").status_code == 401
+    assert asgi_request(
+        f"/api/v1/members/{native_principal['user_id']}", method="PATCH",
+        headers=other_headers, json={"role": "viewer"},
+    ).status_code == 404
+    assert asgi_request(
+        f"/api/v1/members/{native_principal['user_id']}", method="PATCH",
+        headers=admin_headers, json={"role": "viewer"},
+    ).status_code == 409
+
+    granted = asgi_request(
+        "/api/v1/members", method="POST", headers=admin_headers,
+        json={"email": " MEMBER@example.test ", "role": "analyst"},
+    )
+    assert granted.status_code == 201
+    assert granted.json()["user_id"] == candidate_id
+    assert asgi_request(
+        "/api/v1/members", method="POST", headers=admin_headers,
+        json={"email": "member@example.test", "role": "analyst"},
+    ).status_code == 409
+    assert len(asgi_get("/api/v1/members", headers=admin_headers).json()["members"]) == 2
+
+    login = asgi_request(
+        "/api/v1/auth/login", method="POST",
+        json={"email": "member@example.test", "password": "a-long-native-test-password", "organization_slug": "native-test"},
+    )
+    assert login.status_code == 200
+    member_headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+    assert asgi_get("/api/v1/members", headers=member_headers).status_code == 403
+    promoted = asgi_request(
+        f"/api/v1/members/{candidate_id}", method="PATCH", headers=admin_headers, json={"role": "admin"},
+    )
+    assert promoted.status_code == 200
+    assert asgi_get("/api/v1/members", headers=member_headers).status_code == 200
+    assert asgi_request(f"/api/v1/members/{candidate_id}", method="DELETE", headers=admin_headers).status_code == 204
+    assert asgi_get("/api/v1/auth/me", headers=member_headers).status_code == 401
+
+
+def test_native_member_write_rate_limit_and_payload_validation(native_principal, monkeypatch):
+    headers = {"Authorization": f"Bearer {native_principal['token']}"}
+    malformed = asgi_request(
+        "/api/v1/members", method="POST", headers=headers,
+        json={"email": "member@example.test", "role": "analyst", "extra": True},
+    )
+    assert malformed.status_code == 422
+    monkeypatch.setitem(legacy_app_module.app.config, "WRITE_RATE_LIMIT_PER_MINUTE", 1)
+    legacy_app_module.app.extensions["rate_limiter"].clear()
+    first = asgi_request(
+        "/api/v1/members", method="POST", headers=headers,
+        json={"email": "missing@example.test", "role": "viewer"},
+    )
+    blocked = asgi_request(
+        "/api/v1/members", method="POST", headers=headers,
+        json={"email": "missing@example.test", "role": "viewer"},
+    )
+    assert first.status_code == 404
+    assert blocked.status_code == 429
+
+
 def test_native_degraded_health_preserves_the_legacy_response_shape(monkeypatch):
     monkeypatch.setattr(legacy_app_module, "engine", None)
 

@@ -69,6 +69,27 @@ class TokenResponse(StrictResponseModel):
     user: TokenUserResponse
 
 
+class GrantMembershipRequest(StrictRequestModel):
+    email: str = Field(min_length=1, max_length=254)
+    role: Literal["admin", "analyst", "investigator", "viewer"]
+
+
+class RoleUpdateRequest(StrictRequestModel):
+    role: Literal["admin", "analyst", "investigator", "viewer"]
+
+
+class MemberResponse(StrictResponseModel):
+    user_id: str = Field(min_length=1)
+    email: str = Field(min_length=1, max_length=254)
+    role: Literal["admin", "analyst", "investigator", "viewer"]
+    is_active: bool
+    created_at: str = Field(min_length=1)
+
+
+class MemberListResponse(StrictResponseModel):
+    members: list[MemberResponse]
+
+
 class HealthResponse(StrictResponseModel):
     status: Literal["ok", "degraded"]
     model_version: str | None = None

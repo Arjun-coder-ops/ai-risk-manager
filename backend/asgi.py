@@ -23,15 +23,27 @@ from backend.auth import AuthenticationError, Principal, authenticate_access_tok
 from backend.request_controls import request_id_from_header
 from backend.schemas import (
     ErrorResponse,
+    GrantMembershipRequest,
     HealthResponse,
     LoginRequest,
+    MemberListResponse,
+    MemberResponse,
     PrincipalResponse,
     ReadinessChecks,
     ReadinessResponse,
     RegistrationRequest,
+    RoleUpdateRequest,
     TokenResponse,
 )
 from backend.tenant_auth import TenantAuthError, login as tenant_login, register_bootstrap
+from backend.tenant_members import (
+    MemberRecord,
+    TenantMembershipError,
+    change_membership_role,
+    grant_membership,
+    list_members,
+    revoke_membership,
+)
 
 
 legacy_app_module = importlib.import_module("backend.app")
@@ -61,6 +73,17 @@ def native_error_response(reason: str, status_code: int, request_id: str) -> JSO
     )
 
 
+def native_write_scope(path: str, method: str) -> str | None:
+    """Return the compatibility limiter scope for native routes."""
+    if path in NATIVE_AUTH_PATHS:
+        return "auth"
+    if method in {"POST", "PATCH", "PUT", "DELETE"} and (
+        path == "/api/v1/members" or path.startswith("/api/v1/members/")
+    ):
+        return "write"
+    return None
+
+
 @app.exception_handler(HTTPException)
 async def native_http_exception(request: Request, exc: HTTPException) -> JSONResponse:
     reason = exc.detail if isinstance(exc.detail, str) else "Request could not be completed."
@@ -84,12 +107,15 @@ async def attach_request_correlation_id(request: Request, call_next):
     request_id = request_id_from_header(request.headers.get("X-Request-ID"))
     request.state.request_id = request_id
     rate_limit = None
-    if request.method != "OPTIONS" and request.url.path in NATIVE_AUTH_PATHS:
+    rate_scope = None if request.method == "OPTIONS" else native_write_scope(request.url.path, request.method)
+    if rate_scope is not None:
         limiter = flask_app.extensions["rate_limiter"]
         client = request.client.host if request.client else "unknown"
         rate_limit = limiter.check(
-            f"auth:{client}",
-            limit=flask_app.config["AUTH_RATE_LIMIT_PER_MINUTE"],
+            f"{rate_scope}:{client}",
+            limit=flask_app.config[
+                "AUTH_RATE_LIMIT_PER_MINUTE" if rate_scope == "auth" else "WRITE_RATE_LIMIT_PER_MINUTE"
+            ],
             window_seconds=flask_app.config["RATE_LIMIT_WINDOW_SECONDS"],
         )
         if not rate_limit.allowed:
@@ -115,15 +141,27 @@ app.add_middleware(
 )
 
 
-def native_principal(request: Request) -> Principal:
+def native_principal_for(*roles: str):
     """FastAPI dependency that preserves the active-membership auth invariant."""
-    try:
-        return authenticate_access_token(
-            request.headers.get("Authorization"),
-            configured_secret=flask_app.config.get("JWT_SECRET"),
-        )
-    except AuthenticationError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.reason) from None
+    def dependency(request: Request) -> Principal:
+        try:
+            return authenticate_access_token(
+                request.headers.get("Authorization"),
+                configured_secret=flask_app.config.get("JWT_SECRET"),
+                roles=roles,
+            )
+        except AuthenticationError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.reason) from None
+
+    return dependency
+
+
+def native_principal(request: Request) -> Principal:
+    return native_principal_for()(request)
+
+
+def member_response(member: MemberRecord) -> MemberResponse:
+    return MemberResponse.model_validate(member.to_dict())
 
 
 @app.get("/health", response_model=HealthResponse, responses={503: {"model": HealthResponse}})
@@ -204,6 +242,73 @@ def me(principal: Principal = Depends(native_principal)) -> PrincipalResponse:
         organization_id=principal.organization_id,
         role=principal.role,
     )
+
+
+@app.get(
+    "/api/v1/members",
+    response_model=MemberListResponse,
+    responses={401: {"model": ErrorResponse}, 403: {"model": ErrorResponse}, 503: {"model": ErrorResponse}},
+)
+def members(principal: Principal = Depends(native_principal_for("admin"))) -> MemberListResponse:
+    """List only memberships belonging to the authenticated organization."""
+    try:
+        records = list_members(principal)
+    except TenantMembershipError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.reason) from None
+    return MemberListResponse(members=[member_response(record) for record in records])
+
+
+@app.post(
+    "/api/v1/members",
+    response_model=MemberResponse,
+    status_code=status.HTTP_201_CREATED,
+    responses={401: {"model": ErrorResponse}, 403: {"model": ErrorResponse}, 404: {"model": ErrorResponse}, 409: {"model": ErrorResponse}, 422: {"model": ErrorResponse}, 503: {"model": ErrorResponse}},
+)
+def grant_member(
+    payload: GrantMembershipRequest,
+    principal: Principal = Depends(native_principal_for("admin")),
+) -> MemberResponse:
+    """Grant an existing active account a role in the caller's organization."""
+    try:
+        member = grant_membership(payload.model_dump(), principal)
+    except TenantMembershipError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.reason) from None
+    return member_response(member)
+
+
+@app.patch(
+    "/api/v1/members/{user_id}",
+    response_model=MemberResponse,
+    responses={401: {"model": ErrorResponse}, 403: {"model": ErrorResponse}, 404: {"model": ErrorResponse}, 409: {"model": ErrorResponse}, 422: {"model": ErrorResponse}, 503: {"model": ErrorResponse}},
+)
+def update_member_role(
+    user_id: str,
+    payload: RoleUpdateRequest,
+    principal: Principal = Depends(native_principal_for("admin")),
+) -> MemberResponse:
+    """Change a tenant member's role while preserving the final administrator."""
+    try:
+        member = change_membership_role(user_id, payload.model_dump(), principal)
+    except TenantMembershipError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.reason) from None
+    return member_response(member)
+
+
+@app.delete(
+    "/api/v1/members/{user_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={401: {"model": ErrorResponse}, 403: {"model": ErrorResponse}, 404: {"model": ErrorResponse}, 409: {"model": ErrorResponse}, 503: {"model": ErrorResponse}},
+)
+def delete_member(
+    user_id: str,
+    principal: Principal = Depends(native_principal_for("admin")),
+) -> Response:
+    """Revoke a tenant membership without deleting the user account."""
+    try:
+        revoke_membership(user_id, principal)
+    except TenantMembershipError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.reason) from None
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @app.get("/api/v1/docs", include_in_schema=False)
