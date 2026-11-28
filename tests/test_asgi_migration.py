@@ -413,7 +413,7 @@ def test_native_audit_events_match_flask_and_isolate_tenants(native_principal):
         session.add(viewer_membership)
         created_at = datetime(2026, 1, 1, tzinfo=timezone.utc)
         session.add_all([
-            AuditEvent(id=f"audit-{i}", organization_id=native_principal["organization_id"], action="test.action", entity_type="test", entity_id=None, payload={"n": i}, created_at=created_at)
+            AuditEvent(id=f"audit-{i}", organization_id=native_principal["organization_id"], actor_user_id=native_principal["user_id"] if i else None, action="test.action", entity_type="test", entity_id=None, payload={"n": i}, created_at=created_at)
             for i in range(3)
         ])
         session.add(AuditEvent(id="foreign-event", organization_id=foreign.id, action="foreign.action", entity_type="test", payload={}, created_at=created_at))
@@ -436,6 +436,10 @@ def test_native_audit_events_match_flask_and_isolate_tenants(native_principal):
     listing = asgi_get("/api/v1/audit-events", headers=headers).json()
     assert [event["id"] for event in listing["events"]] == ["audit-2", "audit-1", "audit-0"]
     assert listing["pagination"]["total"] == 3
+    assert listing["events"][0]["actor_user_id"] == native_principal["user_id"]
+    assert listing["events"][-1]["actor_user_id"] is None
+    contract = asgi_get("/api/v1/openapi.json").json()
+    assert "actor_user_id" in contract["components"]["schemas"]["AuditEvent"]["required"]
 
 
 def test_native_audit_events_handles_database_failure(native_principal, monkeypatch):

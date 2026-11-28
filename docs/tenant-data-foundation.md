@@ -257,7 +257,8 @@ clamping and invalid-parameter error responses.
 tenant-scoped lookup. The published batch schema describes `error_summary` as
 an object or null, matching CSV and transaction worker responses.
 `GET /api/v1/audit-events` is native as well and sorts equal timestamps by
-event ID to make pagination deterministic.
+event ID to make pagination deterministic. Each event includes its actor user
+ID when available; historic or system events may have a null actor.
 Before serving, the model loader checks the artifact against a SHA-256 digest
 stored in application code for the bundled model. For a new approved model,
 independently verify its digest and provide it as `TRUSTED_MODEL_SHA256` via

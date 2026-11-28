@@ -110,6 +110,7 @@ class MerchantListResponse(StrictResponseModel):
 
 class AuditEventResponse(StrictResponseModel):
     id: str
+    actor_user_id: str | None
     action: str
     entity_type: str
     entity_id: str | None

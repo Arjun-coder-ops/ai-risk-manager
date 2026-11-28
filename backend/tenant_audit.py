@@ -15,7 +15,7 @@ def list_tenant_audit_events(session, organization_id: str, *, page: int, limit:
     ).all()
     return {
         "events": [{
-            "id": event.id, "action": event.action, "entity_type": event.entity_type,
+            "id": event.id, "actor_user_id": event.actor_user_id, "action": event.action, "entity_type": event.entity_type,
             "entity_id": event.entity_id, "payload": event.payload, "created_at": event.created_at.isoformat(),
         } for event in events],
         "pagination": {

@@ -173,5 +173,6 @@ def _schemas() -> dict[str, Any]:
         "CaseCommentRequest": {"type": "object", "additionalProperties": False, "required": ["note"], "properties": {"note": {"type": "string", "minLength": 1, "maxLength": 2000}}},
         "CaseEvent": {"type": "object", "required": ["id", "event_type", "actor_user_id", "payload", "created_at"], "properties": {"id": identifier, "event_type": {"type": "string"}, "actor_user_id": {"type": ["string", "null"]}, "payload": {"type": "object"}, "created_at": {"type": "string", "format": "date-time"}}},
         "CaseEventList": {"type": "object", "required": ["events"], "properties": {"events": {"type": "array", "items": {"type": "object"}}}},
-        "AuditEventList": {"type": "object", "required": ["events", "pagination"], "properties": {"events": {"type": "array", "items": {"type": "object"}}, "pagination": {"$ref": "#/components/schemas/Pagination"}}},
+        "AuditEvent": {"type": "object", "required": ["id", "actor_user_id", "action", "entity_type", "entity_id", "payload", "created_at"], "properties": {"id": identifier, "actor_user_id": {"type": ["string", "null"]}, "action": {"type": "string"}, "entity_type": {"type": "string"}, "entity_id": {"type": ["string", "null"]}, "payload": {"type": "object"}, "created_at": {"type": "string", "format": "date-time"}}},
+        "AuditEventList": {"type": "object", "required": ["events", "pagination"], "properties": {"events": {"type": "array", "items": {"$ref": "#/components/schemas/AuditEvent"}}, "pagination": {"$ref": "#/components/schemas/Pagination"}}},
     }
