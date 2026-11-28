@@ -24,7 +24,6 @@ import json
 from dataclasses import dataclass, field
 from typing import Optional
 
-import joblib
 import os
 import numpy as np
 import pandas as pd
@@ -32,6 +31,7 @@ import pandas as pd
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 from features import FEATURE_COLUMNS, FEATURE_SCHEMA_VERSION, build_features, MIN_HISTORY_DAYS
+from artifact_integrity import ArtifactIntegrityError, load_trusted_model
 from explanations import (
     EXPLANATION_SCHEMA_VERSION,
     heuristic_deviation_signal,
@@ -75,9 +75,11 @@ class RiskResult:
 class RiskEngine:
     def __init__(self, model_path=MODEL_PATH, meta_path=META_PATH, policy_path=POLICY_PATH):
         try:
-            self.model = joblib.load(model_path)
+            self.model = load_trusted_model(model_path)
             with open(meta_path) as f:
                 self.meta = json.load(f)
+        except ArtifactIntegrityError as e:
+            raise RiskEngineError(str(e)) from e
         except FileNotFoundError as e:
             raise RiskEngineError(
                 "Model artifacts not found. Run `python model/train.py` first."

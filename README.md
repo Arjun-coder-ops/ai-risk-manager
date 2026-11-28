@@ -287,6 +287,8 @@ cd model
 python generate_data.py
 python features.py
 python train.py
+# Review the printed model SHA-256 and set TRUSTED_MODEL_SHA256 to the approved
+# digest before starting the API with the newly trained artifact.
 cd ../evaluation
 python evaluate.py
 
@@ -302,6 +304,13 @@ uvicorn backend.asgi:app --host 127.0.0.1 --port 8000
 python -m http.server 3000 -d frontend
 # Open http://localhost:3000
 ```
+
+The serving loader verifies the bundled model against a digest in the source.
+After retraining, set `TRUSTED_MODEL_SHA256` in the API environment to the
+independently approved digest printed by training; Docker Compose reads this
+value from `.env`. A hash protects against an unexpected artifact change only
+when the code and configuration holding the trusted digest are protected.
+Offline evaluation scripts must also be given trusted local model artifacts.
 
 The API accepts browser requests only from the comma-separated origins in
 `ALLOWED_ORIGINS` (default: `http://localhost:3000,http://127.0.0.1:3000`).

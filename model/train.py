@@ -22,6 +22,7 @@ metric computed after the fact.
 """
 
 import json
+import hashlib
 import joblib
 import os
 import numpy as np
@@ -126,10 +127,13 @@ def main():
 
     os.makedirs(os.path.join(REPO_ROOT, "model", "artifacts"), exist_ok=True)
     joblib.dump(best_model, MODEL_OUT_PATH)
+    with open(MODEL_OUT_PATH, "rb") as artifact:
+        artifact_digest = hashlib.sha256(artifact.read()).hexdigest()
 
     meta = {
         "model_version": MODEL_VERSION,
         "model_type": best_name,
+        "model_sha256": artifact_digest,
         "feature_schema_version": FEATURE_SCHEMA_VERSION,
         "feature_columns": FEATURE_COLUMNS,
         "review_threshold": review_threshold_info["threshold"],
@@ -147,6 +151,8 @@ def main():
         json.dump(meta, f, indent=2)
     print(f"\nSaved model to {MODEL_OUT_PATH}")
     print(f"Saved metadata to {META_OUT_PATH}")
+    print(f"Model SHA-256: {artifact_digest}")
+    print("For serving, independently verify this digest and set TRUSTED_MODEL_SHA256 to the approved value.")
 
 
 if __name__ == "__main__":
