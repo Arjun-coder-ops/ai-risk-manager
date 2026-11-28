@@ -223,12 +223,22 @@ The membership administration routes now also run natively in FastAPI, with
 strict request and response schemas and a shared transactional membership
 service used by both API surfaces. They recheck administrator membership,
 scope changes to the caller's organization, record audit events, and apply the
-existing process-local write rate limit. The last-admin check is not yet safe
-against concurrent administrator removals; do not rely on it as a production
-concurrency guarantee.
+existing process-local write rate limit. Membership mutations serialize per
+organization using a PostgreSQL row lock (or SQLite's database write lock),
+then recheck the caller's active administrator role and count active admins in
+the same transaction. This protects against concurrent membership changes
+through this service; direct database writes and future user-deactivation paths
+must also honor the invariant. SQLite remains unsuitable for a multi-user
+production deployment.
 Native authentication and membership routes enforce the configured
 `MAX_REQUEST_BYTES` limit on received body bytes, including streamed requests
 without a declared content length. Other routes retain the Flask limit.
+
+The membership concurrency tests run on SQLite by default and can also run
+against an isolated, disposable PostgreSQL database by setting
+`MEMBERSHIP_TEST_DATABASE_URL` and running
+`python -m pytest tests/test_membership_concurrency.py -q`. The tests create
+tables and records in that database; do not point them at production data.
 
 The service does not yet claim a completed FastAPI migration: ingestion,
 scoring, case workflow, and audit route groups still

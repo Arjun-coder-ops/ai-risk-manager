@@ -9,7 +9,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from backend.auth import Principal
 from backend.database import get_session
-from backend.models import AuditEvent, Membership, User
+from backend.models import AuditEvent, Membership, Organization, User
 from backend.tenant_auth import EMAIL_PATTERN
 
 
@@ -90,11 +90,37 @@ def _membership_context(session, user_id: str, organization_id: str) -> tuple[Me
 def _is_last_admin(session, membership: Membership, next_role: str | None = None) -> bool:
     if membership.role != "admin" or next_role == "admin":
         return False
-    administrator_ids = session.scalars(select(Membership.id).where(
+    user = session.get(User, membership.user_id)
+    if user is None or not user.is_active:
+        return False
+    administrator_ids = session.scalars(select(Membership.id).join(User, User.id == Membership.user_id).where(
         Membership.organization_id == membership.organization_id,
         Membership.role == "admin",
+        User.is_active.is_(True),
     )).all()
     return len(administrator_ids) <= 1
+
+
+def _lock_and_authorize_mutation(session, principal: Principal) -> None:
+    """Serialize organization membership writes and recheck the caller under the lock."""
+    dialect = session.get_bind().dialect.name
+    if dialect == "sqlite":
+        # SQLite has no row locks. Acquire its write lock before any reads.
+        session.connection().exec_driver_sql("BEGIN IMMEDIATE")
+        organization = session.get(Organization, principal.organization_id)
+    elif dialect == "postgresql":
+        organization = session.scalar(
+            select(Organization).where(Organization.id == principal.organization_id).with_for_update()
+        )
+    else:
+        raise TenantMembershipError("Membership database is unsupported.", 503)
+    if organization is None:
+        raise TenantMembershipError("Access token no longer has an active membership.", 401)
+    context = _membership_context(session, principal.user_id, principal.organization_id)
+    if context is None or not context[1].is_active:
+        raise TenantMembershipError("Access token no longer has an active membership.", 401)
+    if context[0].role != "admin":
+        raise TenantMembershipError("Insufficient role for this action.", 403)
 
 
 def _unavailable() -> TenantMembershipError:
@@ -124,6 +150,7 @@ def grant_membership(payload: object, principal: Principal) -> MemberRecord:
     session = None
     try:
         session = get_session()
+        _lock_and_authorize_mutation(session, principal)
         user = session.scalar(select(User).where(User.email == email))
         if user is None:
             raise TenantMembershipError("No active account exists for this email.", 404)
@@ -170,6 +197,7 @@ def change_membership_role(user_id: str, payload: object, principal: Principal) 
     session = None
     try:
         session = get_session()
+        _lock_and_authorize_mutation(session, principal)
         context = _membership_context(session, user_id, principal.organization_id)
         if context is None:
             raise TenantMembershipError("Organization member was not found.", 404)
@@ -210,6 +238,7 @@ def revoke_membership(user_id: str, principal: Principal) -> None:
     session = None
     try:
         session = get_session()
+        _lock_and_authorize_mutation(session, principal)
         context = _membership_context(session, user_id, principal.organization_id)
         if context is None:
             raise TenantMembershipError("Organization member was not found.", 404)
