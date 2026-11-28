@@ -1,0 +1,58 @@
+# Engineering backlog
+
+This is a working status, not a claim that the platform is production-ready or
+that any master-prompt phase is fully complete. Update it when a milestone is
+verified. The current evaluation data is synthetic.
+
+## In place, with further work required
+
+- Merchant-day validation, keyed feature processing, chronological splits,
+  synthetic-data provenance, and reproducible baseline evidence.
+- Classical and deep-learning experiments, synthetic out-of-distribution and
+  robustness reports, calibration comparisons, explanations, and policy
+  analysis. These do not establish real-world fraud performance.
+- Tenant-scoped persistence, migrations, authentication and roles, batch
+  ingestion, risk assessments, cases, feedback, and audit events. The FastAPI
+  migration is incremental; remaining routes still run through Flask.
+- Model SHA-256 verification before serving and frozen-model evaluation. A
+  trusted digest is not a model signature or a full release registry.
+- GitHub Actions checks for API regressions, selected data-integrity and
+  evaluation boundaries, and PostgreSQL membership concurrency. This does not
+  run the entire test suite, build a container, or establish production scale.
+
+## Priority work
+
+1. **Correctness and security:** assess remaining concurrent case transitions
+   and assignments; protect their state changes from lost updates; review
+   authorization and data isolation on each migrated route. Make audit
+   retention and tamper-evidence explicit and verifiable.
+2. **Backend workflow:** continue moving remaining ingestion, assessment,
+   case, and feedback routes to FastAPI with contract and isolation tests.
+   Preserve the functional compatibility surface until replacements are tested.
+3. **ML lifecycle:** add traceable experiment runs, a model release registry,
+   promotion gates, controlled rollback, and observed drift/quality monitoring.
+   Record real operational measurements rather than inventing them.
+4. **Product frontend:** audit the existing static dashboard; design the
+   requested information architecture and major screens in Stitch; implement
+   accessible, responsive frontend workflows against real APIs or explicitly
+   labeled demonstration data. Exercise the end-to-end investigation flow.
+5. **Quality gates:** broaden CI to formatting, linting, types, full tests,
+   frontend build, security scanning, container build, and relevant ML smoke
+   tests as those components become available.
+6. **Deployment and observability:** validate a real deployment with durable
+   storage, secrets, monitoring, backup, and recovery. Local Compose files and
+   health checks alone are not evidence of a public deployment.
+7. **External validation and presentation:** investigate a suitable licensed
+   external dataset and evaluate it only if its labels and merchant-level
+   semantics support the task. Otherwise retain and disclose the synthetic
+   benchmark limitation. Complete the model/data cards, architecture and
+   operations documentation, verified demo, and final evidence-backed review.
+
+## Constraints
+
+- A verified hosted deployment requires an accessible hosting account and
+  appropriate configuration; no hosting provider or credentials are assumed.
+- Real-world validation depends on suitable data and rights to use it; a
+  synthetic benchmark cannot substitute for external evidence.
+- The 9.5/10 target is aspirational until the critical acceptance criteria and
+  weighted assessment in the master prompt are supported by evidence.

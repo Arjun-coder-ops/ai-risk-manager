@@ -336,6 +336,9 @@ offline evaluation code.
 
 ## Reproducibility
 
+The [engineering backlog](docs/engineering-backlog.md) tracks the remaining
+platform work and current limitations.
+
 `requirements.txt` installs the reviewed versions in `requirements.lock`.
 Use Python 3.10 and run the pipeline in a clean virtual environment. The
 baseline reproduction record, commands, artifact hashes, and measured output
