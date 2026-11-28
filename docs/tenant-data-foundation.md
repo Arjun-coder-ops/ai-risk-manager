@@ -81,6 +81,7 @@ endpoint exposes tenant data.
 - `GET /api/v1/risk-assessments/{id}`
 - `GET /api/v1/cases` and `GET /api/v1/cases/{id}`
 - `GET /api/v1/cases/{id}/events`
+- `POST /api/v1/cases/{id}/comments` (admin/analyst/investigator)
 - `POST /api/v1/cases/{id}/assignment` (admin/analyst/investigator)
 - `POST /api/v1/cases/{id}/transitions` (admin/analyst/investigator)
 - `POST`/`GET /api/v1/risk-assessments/{id}/feedback` (write: admin/analyst/investigator; read: all members)
@@ -171,6 +172,10 @@ themselves or unassign. `investigator` is an explicit case-work role: it can
 assign/transition its own cases and submit feedback, but cannot administer
 memberships, verify feedback, create assessments, or ingest data. `viewer` has
 read-only access to tenant data.
+Authorized case workers can append a comment without changing the case status;
+the case timeline stores the note and the audit event records its event ID
+without duplicating the note text. Comments are not idempotent: a retry creates
+another comment.
 
 Case responses include `version`. Assignment and transition requests may send
 `expected_version`; a stale version returns `409` and the client should reload

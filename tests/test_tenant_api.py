@@ -740,6 +740,33 @@ class TestTenantRiskAssessmentAndCases:
         events = client.get(f"/api/v1/cases/{case_id}/events", headers=auth_headers(token)).get_json()["events"]
         assert [event["event_type"] for event in events] == ["case.created_from_risk_assessment"]
 
+    def test_case_comments_are_scoped_audited_and_role_restricted(self, client, monkeypatch):
+        admin_token, assessment = self._create_case(client, monkeypatch, "case-comments")
+        organization_id = client.get("/api/v1/auth/me", headers=auth_headers(admin_token)).get_json()["organization_id"]
+        investigator_token = create_member_token(organization_id, "comment-investigator@example.test", "investigator")
+        viewer_token = create_member_token(organization_id, "comment-viewer@example.test", "viewer")
+        investigator_id = client.get("/api/v1/auth/me", headers=auth_headers(investigator_token)).get_json()["user_id"]
+        path = f"/api/v1/cases/{assessment['case_id']}/comments"
+        assert client.post(path, json={"note": "no token"}).status_code == 401
+        assert client.post(path, headers=auth_headers(viewer_token), json={"note": "viewer"}).status_code == 403
+        for body in ({"note": " "}, {"note": "x" * 2001}, {"note": "valid", "extra": True}):
+            assert client.post(path, headers=auth_headers(investigator_token), json=body).status_code == 422
+        foreign_token = register(client, "comment-foreign")["access_token"]
+        assert client.post(path, headers=auth_headers(foreign_token), json={"note": "foreign"}).status_code == 404
+
+        created = client.post(path, headers=auth_headers(investigator_token), json={"note": "  Checked supporting documents.  "})
+        assert created.status_code == 201
+        event = created.get_json()
+        assert event["event_type"] == "case.comment_added"
+        assert event["actor_user_id"] == investigator_id
+        assert event["payload"] == {"note": "Checked supporting documents."}
+        events = client.get(f"/api/v1/cases/{assessment['case_id']}/events", headers=auth_headers(admin_token)).get_json()["events"]
+        assert [item["id"] for item in events][-1] == event["id"]
+        audit = client.get("/api/v1/audit-events", headers=auth_headers(admin_token)).get_json()["events"]
+        comment_audit = next(item for item in audit if item["action"] == "case.comment_added")
+        assert comment_audit["payload"] == {"event_id": event["id"]}
+        assert "Checked supporting documents" not in str(comment_audit)
+
     def test_risk_assessment_rejects_unknown_fields_and_unknown_merchant(self, client, monkeypatch):
         monkeypatch.setitem(application.app.extensions, "risk_engine", DeterministicRiskEngine())
         token = register(client, "assessment-validation")["access_token"]

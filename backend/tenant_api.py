@@ -1167,6 +1167,41 @@ def list_case_events(case_id: str):
     } for event in events]})
 
 
+@tenant_api.route("/cases/<case_id>/comments", methods=["POST"])
+@require_auth({"admin", "analyst", "investigator"})
+def add_case_comment(case_id: str):
+    """Append an investigation note without changing the case state."""
+    body, error = request_object()
+    if error:
+        return error
+    note = body.get("note")
+    if set(body) != {"note"} or not isinstance(note, str) or not 1 <= len(note.strip()) <= 2000:
+        return api_error("Request body must contain only a non-empty note of at most 2000 characters.", 422)
+    if case_context(g.db, case_id, g.principal.organization_id) is None:
+        return api_error("Investigation case was not found.", 404)
+    event = InvestigationEvent(
+        organization_id=g.principal.organization_id,
+        case_id=case_id,
+        actor_user_id=g.principal.user_id,
+        event_type="case.comment_added",
+        payload={"note": note.strip()},
+    )
+    g.db.add(event)
+    g.db.flush()
+    write_audit(g.db, organization_id=g.principal.organization_id, actor_user_id=g.principal.user_id,
+                action="case.comment_added", entity_type="investigation_case", entity_id=case_id,
+                payload={"event_id": event.id})
+    try:
+        g.db.commit()
+    except Exception:
+        g.db.rollback()
+        raise
+    return jsonify({
+        "id": event.id, "event_type": event.event_type, "actor_user_id": event.actor_user_id,
+        "payload": event.payload, "created_at": event.created_at.isoformat(),
+    }), 201
+
+
 @tenant_api.route("/cases/<case_id>/assignment", methods=["POST"])
 @require_auth({"admin", "analyst", "investigator"})
 def assign_case(case_id: str):
