@@ -226,6 +226,9 @@ scope changes to the caller's organization, record audit events, and apply the
 existing process-local write rate limit. The last-admin check is not yet safe
 against concurrent administrator removals; do not rely on it as a production
 concurrency guarantee.
+Native authentication and membership routes enforce the configured
+`MAX_REQUEST_BYTES` limit on received body bytes, including streamed requests
+without a declared content length. Other routes retain the Flask limit.
 
 The service does not yet claim a completed FastAPI migration: ingestion,
 scoring, case workflow, and audit route groups still

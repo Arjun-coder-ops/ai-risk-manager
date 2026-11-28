@@ -270,6 +270,31 @@ def test_native_member_write_rate_limit_and_payload_validation(native_principal,
     assert blocked.status_code == 429
 
 
+@pytest.mark.parametrize("path", ["/api/v1/auth/login", "/api/v1/members"])
+def test_native_request_size_limit_handles_declared_and_streamed_bodies(native_principal, monkeypatch, path):
+    monkeypatch.setitem(legacy_app_module.app.config, "MAX_CONTENT_LENGTH", 32)
+
+    async def request(streamed: bool) -> httpx.Response:
+        async def chunks():
+            yield b"x" * 20
+            yield b"y" * 20
+
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+            content = chunks() if streamed else b"x" * 40
+            return await client.post(
+                path, content=content,
+                headers={"X-Request-ID": "oversize-request-123", "Origin": "http://localhost:3000"},
+            )
+
+    for streamed in (False, True):
+        response = asyncio.run(request(streamed))
+        assert response.status_code == 413
+        assert response.json()["reason"] == "Request body exceeds the allowed size."
+        assert response.json()["request_id"] == response.headers["X-Request-ID"] == "oversize-request-123"
+        assert response.headers["Access-Control-Allow-Origin"] == "http://localhost:3000"
+
+
 def test_native_degraded_health_preserves_the_legacy_response_shape(monkeypatch):
     monkeypatch.setattr(legacy_app_module, "engine", None)
 

@@ -84,6 +84,53 @@ def native_write_scope(path: str, method: str) -> str | None:
     return None
 
 
+class NativeBodyLimitMiddleware:
+    """Enforce the configured byte limit before native routes parse a body."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        path = scope.get("path", "")
+        native_path = path in NATIVE_AUTH_PATHS or path == "/api/v1/members" or path.startswith("/api/v1/members/")
+        if scope["type"] != "http" or not native_path:
+            await self.app(scope, receive, send)
+            return
+
+        limit = flask_app.config["MAX_CONTENT_LENGTH"]
+        chunks = []
+        size = 0
+        while True:
+            message = await receive()
+            if message["type"] != "http.request":
+                # A disconnected client cannot receive a response.
+                return
+            chunk = message.get("body", b"")
+            size += len(chunk)
+            if size > limit:
+                headers = dict(scope.get("headers", []))
+                request_id = request_id_from_header(headers.get(b"x-request-id", b"").decode("latin-1"))
+                response = native_error_response("Request body exceeds the allowed size.", 413, request_id)
+                response.headers["X-Request-ID"] = request_id
+                await response(scope, receive, send)
+                return
+            chunks.append(chunk)
+            if not message.get("more_body", False):
+                break
+
+        body = b"".join(chunks)
+        delivered = False
+
+        async def replay():
+            nonlocal delivered
+            if not delivered:
+                delivered = True
+                return {"type": "http.request", "body": body, "more_body": False}
+            return await receive()
+
+        await self.app(scope, replay, send)
+
+
 @app.exception_handler(HTTPException)
 async def native_http_exception(request: Request, exc: HTTPException) -> JSONResponse:
     reason = exc.detail if isinstance(exc.detail, str) else "Request could not be completed."
@@ -132,6 +179,7 @@ async def attach_request_correlation_id(request: Request, call_next):
     return response
 
 
+app.add_middleware(NativeBodyLimitMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=list(legacy_app_module.ALLOWED_ORIGINS),
