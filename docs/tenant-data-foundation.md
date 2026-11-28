@@ -233,6 +233,9 @@ production deployment.
 `GET /api/v1/merchants` is also served natively by FastAPI; both adapters share
 the tenant-scoped query and pagination behavior, including the legacy limit
 clamping and invalid-parameter error responses.
+`GET /api/v1/ingestions/{batch_id}` also uses a native route and a shared
+tenant-scoped lookup. The published batch schema describes `error_summary` as
+an object or null, matching CSV and transaction worker responses.
 Native authentication and membership routes enforce the configured
 `MAX_REQUEST_BYTES` limit on received body bytes, including streamed requests
 without a declared content length. Other routes retain the Flask limit.

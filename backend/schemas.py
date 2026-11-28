@@ -8,7 +8,7 @@ from the versioned OpenAPI document.
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -106,6 +106,17 @@ class PaginationResponse(StrictResponseModel):
 class MerchantListResponse(StrictResponseModel):
     merchants: list[MerchantResponse]
     pagination: PaginationResponse
+
+
+class IngestionBatchResponse(StrictResponseModel):
+    id: str
+    status: str
+    received_count: int
+    accepted_count: int
+    rejected_count: int
+    error_summary: dict[str, Any] | None
+    created_at: str
+    idempotent_replay: bool
 
 
 class HealthResponse(StrictResponseModel):

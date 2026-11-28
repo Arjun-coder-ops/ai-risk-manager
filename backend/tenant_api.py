@@ -35,6 +35,7 @@ from backend.models import (
 )
 from backend.transaction_validation import TransactionValidationError, validate_transactions
 from backend.tenant_auth import TenantAuthError, login as tenant_login, register_bootstrap
+from backend.tenant_ingestions import get_tenant_batch, serialize_batch
 from backend.tenant_merchants import list_tenant_merchants, merchant_pagination
 from backend.tenant_members import (
     TenantMembershipError,
@@ -119,19 +120,6 @@ def write_audit(session, *, organization_id: str | None, actor_user_id: str | No
         entity_id=entity_id,
         payload=payload,
     ))
-
-
-def serialize_batch(batch: IngestionBatch, replayed: bool = False) -> dict:
-    return {
-        "id": batch.id,
-        "status": batch.status,
-        "received_count": batch.received_count,
-        "accepted_count": batch.accepted_count,
-        "rejected_count": batch.rejected_count,
-        "error_summary": batch.error_summary,
-        "created_at": batch.created_at.isoformat(),
-        "idempotent_replay": replayed,
-    }
 
 
 def parse_csv_upload(upload) -> list[tuple[int, dict]]:
@@ -808,10 +796,7 @@ def ingest_transactions():
 @tenant_api.route("/ingestions/<batch_id>", methods=["GET"])
 @require_auth()
 def get_ingestion(batch_id: str):
-    batch = g.db.scalar(select(IngestionBatch).where(
-        IngestionBatch.id == batch_id,
-        IngestionBatch.organization_id == g.principal.organization_id,
-    ))
+    batch = get_tenant_batch(g.db, g.principal.organization_id, batch_id)
     if batch is None:
         return api_error("Ingestion batch was not found.", 404)
     return jsonify(serialize_batch(batch))

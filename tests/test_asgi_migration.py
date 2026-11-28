@@ -13,7 +13,7 @@ from werkzeug.security import generate_password_hash
 from backend.asgi import app, legacy_app_module
 from backend.auth import issue_access_token
 from backend.database import configure_database, create_schema, get_session
-from backend.models import Membership, Merchant, Organization, User
+from backend.models import IngestionBatch, Membership, Merchant, Organization, User
 from backend.schemas import ErrorResponse, HealthResponse, PrincipalResponse, ReadinessChecks, ReadinessResponse, TokenResponse
 
 
@@ -331,6 +331,73 @@ def test_native_merchant_listing_handles_database_failure(native_principal, monk
     response = asgi_get("/api/v1/merchants", headers={"Authorization": f"Bearer {native_principal['token']}"})
     assert response.status_code == 503
     assert response.json()["reason"] == "Merchant dependency is unavailable."
+    assert "sensitive" not in response.text
+
+
+def test_native_ingestion_status_preserves_contract_and_tenant_scope(native_principal):
+    headers = {"Authorization": f"Bearer {native_principal['token']}", "X-Request-ID": "ingestion-test-123"}
+    created = asgi_request(
+        "/api/v1/ingestions/merchant-days", method="POST",
+        headers={**headers, "Idempotency-Key": "asgi-ingestion-batch-1"},
+        json={"observations": [{
+            "merchant_id": "M1000", "date": "2026-01-01", "n_transactions": 10,
+            "n_failed": 1, "avg_amount": 12.0, "amount_std": 2.0,
+            "n_unique_users": 5, "n_new_users": 1, "n_devices": 5,
+            "distinct_regions_seen": 2,
+        }]},
+    )
+    assert created.status_code == 201, created.text
+    batch_id = created.json()["id"]
+    assert asgi_get(f"/api/v1/ingestions/{batch_id}").status_code == 401
+    initial = asgi_get(f"/api/v1/ingestions/{batch_id}", headers=headers)
+    assert initial.status_code == 200
+    assert initial.json()["error_summary"] is None
+
+    session = get_session()
+    try:
+        batch = session.get(IngestionBatch, batch_id)
+        batch.status = "PARTIAL"
+        batch.error_summary = {"source": "csv", "reported_errors": [{"line": 2, "reason": "invalid"}]}
+        foreign_org = Organization(name="Foreign ingestion", slug="foreign-ingestion-test")
+        foreign_user = User(email="foreign-ingestion@example.test", password_hash=generate_password_hash("test-password"))
+        tenant_viewer = User(email="ingestion-viewer@example.test", password_hash=generate_password_hash("test-password"))
+        session.add_all([foreign_org, foreign_user, tenant_viewer])
+        session.flush()
+        foreign_membership = Membership(organization_id=foreign_org.id, user_id=foreign_user.id, role="viewer")
+        viewer_membership = Membership(organization_id=native_principal["organization_id"], user_id=tenant_viewer.id, role="viewer")
+        session.add_all([foreign_membership, viewer_membership])
+        session.commit()
+        with legacy_app_module.app.app_context():
+            foreign_token = issue_access_token(foreign_user, foreign_membership)
+            viewer_token = issue_access_token(tenant_viewer, viewer_membership)
+    finally:
+        session.close()
+
+    path = f"/api/v1/ingestions/{batch_id}"
+    with legacy_app_module.app.test_client() as client:
+        legacy = client.get(path, headers=headers)
+    response = asgi_get(path, headers=headers)
+    assert response.status_code == legacy.status_code == 200
+    assert response.json() == legacy.get_json()
+    assert response.json()["error_summary"]["source"] == "csv"
+    assert response.headers["X-Request-ID"] == "ingestion-test-123"
+    assert asgi_get(path, headers={"Authorization": f"Bearer {viewer_token}"}).json() == response.json()
+    assert asgi_get(path, headers={"Authorization": f"Bearer {foreign_token}"}).status_code == 404
+    assert asgi_get("/api/v1/ingestions/unknown", headers=headers).status_code == 404
+    contract = asgi_get("/api/v1/openapi.json").json()
+    assert contract["components"]["schemas"]["IngestionBatch"]["properties"]["error_summary"]["type"] == ["object", "null"]
+
+
+def test_native_ingestion_status_handles_database_failure(native_principal, monkeypatch):
+    from backend import asgi
+
+    def unavailable():
+        raise SQLAlchemyError("sensitive database detail")
+
+    monkeypatch.setattr(asgi, "get_session", unavailable)
+    response = asgi_get("/api/v1/ingestions/example", headers={"Authorization": f"Bearer {native_principal['token']}"})
+    assert response.status_code == 503
+    assert response.json()["reason"] == "Ingestion dependency is unavailable."
     assert "sensitive" not in response.text
 
 

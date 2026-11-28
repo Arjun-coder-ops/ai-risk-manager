@@ -26,6 +26,7 @@ from backend.schemas import (
     ErrorResponse,
     GrantMembershipRequest,
     HealthResponse,
+    IngestionBatchResponse,
     LoginRequest,
     MemberListResponse,
     MemberResponse,
@@ -38,6 +39,7 @@ from backend.schemas import (
     TokenResponse,
 )
 from backend.tenant_auth import TenantAuthError, login as tenant_login, register_bootstrap
+from backend.tenant_ingestions import get_tenant_batch, serialize_batch
 from backend.tenant_merchants import list_tenant_merchants, merchant_pagination
 from backend.tenant_members import (
     MemberRecord,
@@ -383,6 +385,27 @@ def merchants(request: Request, principal: Principal = Depends(native_principal)
         return MerchantListResponse.model_validate(result)
     except SQLAlchemyError:
         raise HTTPException(status_code=503, detail="Merchant dependency is unavailable.") from None
+    finally:
+        if session is not None:
+            session.close()
+
+
+@app.get(
+    "/api/v1/ingestions/{batch_id}",
+    response_model=IngestionBatchResponse,
+    responses={401: {"model": ErrorResponse}, 404: {"model": ErrorResponse}, 503: {"model": ErrorResponse}},
+)
+def ingestion_status(batch_id: str, principal: Principal = Depends(native_principal)) -> IngestionBatchResponse:
+    """Read the authenticated tenant's current ingestion batch state."""
+    session = None
+    try:
+        session = get_session()
+        batch = get_tenant_batch(session, principal.organization_id, batch_id)
+        if batch is None:
+            raise HTTPException(status_code=404, detail="Ingestion batch was not found.")
+        return IngestionBatchResponse.model_validate(serialize_batch(batch))
+    except SQLAlchemyError:
+        raise HTTPException(status_code=503, detail="Ingestion dependency is unavailable.") from None
     finally:
         if session is not None:
             session.close()
