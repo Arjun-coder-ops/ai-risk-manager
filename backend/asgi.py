@@ -177,6 +177,15 @@ async def native_validation_exception(request: Request, _: RequestValidationErro
     return native_error_response("Request validation failed.", status.HTTP_422_UNPROCESSABLE_ENTITY, request_id)
 
 
+@app.exception_handler(Exception)
+async def native_unhandled_exception(request: Request, _: Exception) -> JSONResponse:
+    """Return a controlled error without exposing internal exception details."""
+    request_id = getattr(request.state, "request_id", request_id_from_header(None))
+    response = native_error_response("An unexpected error occurred.", 500, request_id)
+    response.headers["X-Request-ID"] = request_id
+    return response
+
+
 @app.middleware("http")
 async def attach_request_correlation_id(request: Request, call_next):
     """Provide a safe correlation ID for native FastAPI routes.

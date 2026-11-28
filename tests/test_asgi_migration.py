@@ -450,6 +450,19 @@ def test_native_unhandled_failure_logs_safe_500(native_principal, monkeypatch, c
     assert entries[0]["path"] == "/api/v1/merchants"
     assert "sensitive failure detail" not in caplog.text
 
+    async def request_without_raising():
+        transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+            return await client.get("/api/v1/merchants", headers={
+                "Authorization": f"Bearer {native_principal['token']}", "X-Request-ID": "safe-error-12345",
+            })
+
+    response = asyncio.run(request_without_raising())
+    assert response.status_code == 500
+    assert response.json() == {"status": "error", "reason": "An unexpected error occurred.", "request_id": "safe-error-12345"}
+    assert response.headers["X-Request-ID"] == "safe-error-12345"
+    assert "sensitive failure detail" not in response.text
+
 
 def test_native_audit_events_match_flask_and_isolate_tenants(native_principal):
     session = get_session()
