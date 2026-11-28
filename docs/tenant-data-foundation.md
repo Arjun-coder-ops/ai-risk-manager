@@ -257,7 +257,8 @@ tables and records in that database; do not point them at production data.
 The `Backend regression` GitHub Actions workflow runs the PostgreSQL
 concurrency cases against an isolated PostgreSQL 16 service and runs the
 FastAPI, tenant API, and backend operations tests for pushes and pull requests.
-It is not a full integration or ML test suite.
+It also runs data-integrity, transaction-validation, and evaluation-boundary
+checks. It is not a full integration or ML experiment suite.
 
 The service does not yet claim a completed FastAPI migration: ingestion writes,
 scoring, and case workflow route groups still
