@@ -24,9 +24,9 @@ jobs:
         run: |
           sed 's/^psycopg[^=]*==/psycopg==/' requirements.lock > "$RUNNER_TEMP/api-constraints.txt"
           python -m pip install --constraint "$RUNNER_TEMP/api-constraints.txt" \
-            Flask flask-cors fastapi a2wsgi httpx PyJWT SQLAlchemy pytest numpy pandas scikit-learn joblib
+            Flask flask-cors fastapi a2wsgi httpx PyJWT SQLAlchemy alembic pytest numpy pandas scikit-learn joblib
       - name: Run API regression tests
-        run: python -m pytest tests/test_asgi_migration.py tests/test_tenant_api.py tests/test_backend_operations.py tests/test_artifact_integrity.py -q
+        run: python -m pytest tests/test_asgi_migration.py tests/test_tenant_api.py tests/test_backend_operations.py tests/test_artifact_integrity.py tests/test_case_version_migration.py -q
       - name: Run data integrity and evaluation boundary tests
         run: >-
           python -m pytest tests/test_integrity_security.py
@@ -53,6 +53,7 @@ jobs:
           --health-retries 10
     env:
       MEMBERSHIP_TEST_DATABASE_URL: postgresql+psycopg://postgres:test-only-password@localhost:5432/membership_test
+      CASE_MIGRATION_TEST_DATABASE_URL: postgresql+psycopg://postgres:test-only-password@localhost:5432/membership_test
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -64,7 +65,9 @@ jobs:
         run: |
           sed 's/^psycopg[^=]*==/psycopg==/' requirements.lock > "$RUNNER_TEMP/membership-constraints.txt"
           python -m pip install --constraint "$RUNNER_TEMP/membership-constraints.txt" \
-            Flask PyJWT SQLAlchemy "psycopg[binary]" pytest
+            Flask PyJWT SQLAlchemy alembic "psycopg[binary]" pytest
+      - name: Verify case migration on PostgreSQL
+        run: python -m pytest tests/test_case_version_migration.py -k postgresql -q
       - name: Verify PostgreSQL membership invariants
         run: |
           test -n "$MEMBERSHIP_TEST_DATABASE_URL"

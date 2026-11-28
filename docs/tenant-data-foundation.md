@@ -172,6 +172,22 @@ assign/transition its own cases and submit feedback, but cannot administer
 memberships, verify feedback, create assessments, or ingest data. `viewer` has
 read-only access to tenant data.
 
+Case responses include `version`. Assignment and transition requests may send
+`expected_version`; a stale version returns `409` and the client should reload
+the case before retrying. The field remains optional for older clients, so
+clients that omit it cannot detect changes that occurred before their request
+began. ORM version checks also reject overlapping writes during a request and
+roll back associated events on conflict.
+
+Migration `20261128_06` adds the version column with a default for existing
+rows. Before deploying, drain old application processes and other case writers:
+older code does not increment the version, so mixed-version writers are not
+protected. PostgreSQL takes a table lock while adding the column; plan a short
+maintenance window and test lock duration against representative data. To roll
+back, stop the new application first, downgrade the migration, and deploy the
+previous application; version values are discarded. Local tests use disposable
+SQLite and PostgreSQL databases, not production-sized data.
+
 Analysts and admins may append a `CONFIRMED_FRAUD`, `FALSE_POSITIVE`, or
 `INCONCLUSIVE` outcome with a required note to an assessment. The submission
 outcome and note are tenant-scoped and immutable through the API; verification
@@ -188,8 +204,7 @@ invitation tokens; production onboarding still needs an invitation/SSO flow.
 
 This milestone has a background worker only for retry-safe transaction-to-day
 aggregation. It still has no notification delivery, account
-provisioning/invitation flow, retraining workflow, or case concurrency version
-token. No real merchant data should enter the legacy demo routes, and the
+provisioning/invitation flow, or retraining workflow. No real merchant data should enter the legacy demo routes, and the
 bootstrap registration endpoint must not be publicly exposed.
 
 ## Phase 7 incremental productization boundary

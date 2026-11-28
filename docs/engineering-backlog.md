@@ -14,6 +14,9 @@ verified. The current evaluation data is synthetic.
 - Tenant-scoped persistence, migrations, authentication and roles, batch
   ingestion, risk assessments, cases, feedback, and audit events. The FastAPI
   migration is incremental; remaining routes still run through Flask.
+- Case assignment and status updates use optimistic versions, with optional
+  client-supplied `expected_version`; clients must send it to detect stale edits
+  made before their request begins.
 - Model SHA-256 verification before serving and frozen-model evaluation. A
   trusted digest is not a model signature or a full release registry.
 - GitHub Actions checks for API regressions, selected data-integrity and
@@ -22,9 +25,9 @@ verified. The current evaluation data is synthetic.
 
 ## Priority work
 
-1. **Correctness and security:** assess remaining concurrent case transitions
-   and assignments; protect their state changes from lost updates; review
-   authorization and data isolation on each migrated route. Make audit
+1. **Correctness and security:** integrate case version checks into the future
+   frontend; review remaining concurrency paths and each migrated route's
+   authorization and data isolation. Make audit
    retention and tamper-evidence explicit and verifiable.
 2. **Backend workflow:** continue moving remaining ingestion, assessment,
    case, and feedback routes to FastAPI with contract and isolation tests.

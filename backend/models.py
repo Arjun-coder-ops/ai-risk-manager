@@ -215,6 +215,8 @@ class InvestigationCase(Base):
     __tablename__ = "investigation_cases"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
+    __mapper_args__ = {"version_id_col": version}
     organization_id: Mapped[str] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True)
     merchant_id: Mapped[str] = mapped_column(ForeignKey("merchants.id", ondelete="RESTRICT"), nullable=False)
     risk_assessment_id: Mapped[str] = mapped_column(ForeignKey("risk_assessments.id", ondelete="RESTRICT"), nullable=False)

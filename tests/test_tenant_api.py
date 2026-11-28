@@ -11,6 +11,7 @@ from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import select
+from sqlalchemy.orm.exc import StaleDataError
 from werkzeug.security import generate_password_hash
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "backend"))
@@ -19,7 +20,7 @@ import app as application  # noqa: E402
 from backend.auth import issue_access_token  # noqa: E402
 from backend import ingestion_worker  # noqa: E402
 from backend.database import configure_database, create_schema, get_session  # noqa: E402
-from backend.models import IngestionJob, Membership, MerchantDayObservation, User, utcnow  # noqa: E402
+from backend.models import IngestionJob, InvestigationCase, Membership, MerchantDayObservation, User, utcnow  # noqa: E402
 from model.validation import REQUIRED_INPUT_FIELDS  # noqa: E402
 
 
@@ -673,6 +674,69 @@ class TestTenantRiskAssessmentAndCases:
         assert "active membership" in response.get_json()["reason"]
         case = client.get(f"/api/v1/cases/{case_id}", headers=auth_headers(token)).get_json()
         assert case["assigned_user_id"] is None
+        events = client.get(f"/api/v1/cases/{case_id}/events", headers=auth_headers(token)).get_json()["events"]
+        assert [event["event_type"] for event in events] == ["case.created_from_risk_assessment"]
+
+    def test_case_version_rejects_stale_edits_without_audit_events(self, client, monkeypatch):
+        token, assessment = self._create_case(client, monkeypatch, "versioned-case")
+        case_id = assessment["case_id"]
+        headers = auth_headers(token)
+        case = client.get(f"/api/v1/cases/{case_id}", headers=headers).get_json()
+        assert case["version"] == 1
+        actor = client.get("/api/v1/auth/me", headers=headers).get_json()["user_id"]
+        assigned = client.post(f"/api/v1/cases/{case_id}/assignment", headers=headers,
+                               json={"assigned_user_id": actor, "expected_version": 1})
+        assert assigned.status_code == 200
+        assert assigned.get_json()["version"] == 2
+        stale = client.post(f"/api/v1/cases/{case_id}/transitions", headers=headers,
+                            json={"status": "IN_REVIEW", "expected_version": 1})
+        assert stale.status_code == 409
+        invalid = client.post(f"/api/v1/cases/{case_id}/assignment", headers=headers,
+                              json={"assigned_user_id": None, "expected_version": True})
+        assert invalid.status_code == 422
+        updated = client.post(f"/api/v1/cases/{case_id}/transitions", headers=headers,
+                              json={"status": "IN_REVIEW", "expected_version": 2})
+        assert updated.status_code == 200
+        assert updated.get_json()["version"] == 3
+        events = client.get(f"/api/v1/cases/{case_id}/events", headers=headers).get_json()["events"]
+        assert [event["event_type"] for event in events] == [
+            "case.created_from_risk_assessment", "case.assignment_changed", "case.transitioned",
+        ]
+
+    def test_concurrent_case_sessions_detect_lost_updates(self, client, monkeypatch):
+        _, assessment = self._create_case(client, monkeypatch, "concurrent-case")
+        first = get_session()
+        second = get_session()
+        try:
+            first_case = first.get(InvestigationCase, assessment["case_id"])
+            second_case = second.get(InvestigationCase, assessment["case_id"])
+            first_case.status = "IN_REVIEW"
+            first.commit()
+            second_case.status = "ESCALATED"
+            with pytest.raises(StaleDataError):
+                second.commit()
+            second.rollback()
+            second.refresh(second_case)
+            assert second_case.status == "IN_REVIEW"
+            assert second_case.version == 2
+        finally:
+            first.close()
+            second.close()
+
+    def test_case_commit_conflict_returns_409_and_rolls_back_events(self, client, monkeypatch):
+        from sqlalchemy.orm import Session
+
+        token, assessment = self._create_case(client, monkeypatch, "case-commit-conflict")
+        case_id = assessment["case_id"]
+        def stale_commit(_session):
+            raise StaleDataError("simulated concurrent update")
+        with monkeypatch.context() as patch:
+            patch.setattr(Session, "commit", stale_commit)
+            response = client.post(f"/api/v1/cases/{case_id}/transitions", headers=auth_headers(token),
+                                   json={"status": "IN_REVIEW"})
+        assert response.status_code == 409
+        case = client.get(f"/api/v1/cases/{case_id}", headers=auth_headers(token)).get_json()
+        assert case["status"] == "OPEN"
         events = client.get(f"/api/v1/cases/{case_id}/events", headers=auth_headers(token)).get_json()["events"]
         assert [event["event_type"] for event in events] == ["case.created_from_risk_assessment"]
 

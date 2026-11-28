@@ -35,6 +35,7 @@ from backend.models import (
     User,
 )
 from backend.transaction_validation import TransactionValidationError, validate_transactions
+from sqlalchemy.orm.exc import StaleDataError
 from backend.tenant_auth import TenantAuthError, login as tenant_login, register_bootstrap
 from backend.tenant_ingestions import get_tenant_batch, serialize_batch
 from backend.tenant_merchants import list_tenant_merchants
@@ -275,6 +276,7 @@ def serialize_case(case: InvestigationCase, merchant: Merchant, assessment: Risk
         "model_version": assessment.model_version,
         "policy_version": assessment.policy_version,
         "status": case.status,
+        "version": case.version,
         "priority": case.priority,
         "assigned_user_id": case.assigned_user_id,
         "final_decision": case.final_decision,
@@ -1171,8 +1173,11 @@ def assign_case(case_id: str):
     body, error = request_object()
     if error:
         return error
-    if set(body) != {"assigned_user_id"}:
-        return api_error("Request body must contain only assigned_user_id.", 422)
+    if "assigned_user_id" not in body or set(body) - {"assigned_user_id", "expected_version"}:
+        return api_error("Request body must contain assigned_user_id and may include expected_version.", 422)
+    expected_version = body.get("expected_version")
+    if "expected_version" in body and (type(expected_version) is not int or expected_version < 1):
+        return api_error("expected_version must be a positive integer.", 422)
     assigned_user_id = body["assigned_user_id"]
     if assigned_user_id is not None and (not isinstance(assigned_user_id, str) or not assigned_user_id.strip()):
         return api_error("assigned_user_id must be a non-empty string or null.", 422)
@@ -1180,6 +1185,8 @@ def assign_case(case_id: str):
     if context is None:
         return api_error("Investigation case was not found.", 404)
     case, merchant, assessment = context
+    if expected_version is not None and expected_version != case.version:
+        return api_error("Case was changed by another request. Refresh and retry.", 409)
     if g.principal.role != "admin" and assigned_user_id not in (None, g.principal.user_id):
         return api_error("Non-admin investigators may only assign a case to themselves or unassign it.", 403)
     if assigned_user_id is not None:
@@ -1204,6 +1211,9 @@ def assign_case(case_id: str):
                 payload={"assigned_user_id": assigned_user_id})
     try:
         g.db.commit()
+    except StaleDataError:
+        g.db.rollback()
+        return api_error("Case was changed by another request. Refresh and retry.", 409)
     except Exception:
         g.db.rollback()
         raise
@@ -1216,9 +1226,12 @@ def transition_case(case_id: str):
     body, error = request_object()
     if error:
         return error
-    unexpected = sorted(set(body) - {"status", "note", "final_decision"})
+    unexpected = sorted(set(body) - {"status", "note", "final_decision", "expected_version"})
     if unexpected or "status" not in body:
-        return api_error("Request body must contain status and may include note and final_decision only.", 422)
+        return api_error("Request body must contain status and may include note, final_decision and expected_version only.", 422)
+    expected_version = body.get("expected_version")
+    if "expected_version" in body and (type(expected_version) is not int or expected_version < 1):
+        return api_error("expected_version must be a positive integer.", 422)
     if not isinstance(body["status"], str):
         return api_error("status must be a string.", 422)
     next_status = body["status"].upper()
@@ -1241,6 +1254,8 @@ def transition_case(case_id: str):
     if context is None:
         return api_error("Investigation case was not found.", 404)
     case, merchant, assessment = context
+    if expected_version is not None and expected_version != case.version:
+        return api_error("Case was changed by another request. Refresh and retry.", 409)
     if next_status not in CASE_TRANSITIONS.get(case.status, frozenset()):
         return api_error(f"Cannot transition a {case.status} case to {next_status}.", 409)
     previous_status = case.status
@@ -1265,6 +1280,9 @@ def transition_case(case_id: str):
                 payload={"previous_status": previous_status, "status": next_status})
     try:
         g.db.commit()
+    except StaleDataError:
+        g.db.rollback()
+        return api_error("Case was changed by another request. Refresh and retry.", 409)
     except Exception:
         g.db.rollback()
         raise
