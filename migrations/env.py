@@ -1,7 +1,6 @@
 from __future__ import with_statement
 
 from logging.config import fileConfig
-import os
 
 from alembic import context
 from sqlalchemy import engine_from_config, pool
@@ -13,7 +12,9 @@ from backend import models  # noqa: F401 - registers all model metadata
 config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
-config.set_main_option("sqlalchemy.url", os.environ.get("DATABASE_URL", database_url()))
+# Use the same PostgreSQL driver normalization as the application. ConfigParser
+# interprets percent escapes, so preserve percent-encoded credentials in URLs.
+config.set_main_option("sqlalchemy.url", database_url().replace("%", "%%"))
 target_metadata = Base.metadata
 
 

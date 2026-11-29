@@ -24,7 +24,10 @@ def test_case_version_migration_preserves_existing_rows(tmp_path, monkeypatch, d
             pytest.fail("CASE_MIGRATION_TEST_DATABASE_URL must point to PostgreSQL")
     else:
         url = f"sqlite:///{(tmp_path / 'case-migration.db').as_posix()}"
-    monkeypatch.setenv("DATABASE_URL", url)
+    # Render supplies a plain postgres:// URL; migrations must still use the
+    # installed psycopg 3 driver, just like the application runtime.
+    migration_url = url.replace("postgresql+psycopg://", "postgres://", 1) if dialect == "postgresql" else url
+    monkeypatch.setenv("DATABASE_URL", migration_url)
     root = Path(__file__).resolve().parents[1]
     config = Config(str(root / "alembic.ini"))
     config.set_main_option("script_location", str(root / "migrations"))
@@ -79,7 +82,7 @@ def test_case_version_migration_preserves_existing_rows(tmp_path, monkeypatch, d
 
 
 def test_fresh_database_upgrade_handles_metadata_created_column(tmp_path, monkeypatch):
-    url = f"sqlite:///{(tmp_path / 'fresh.db').as_posix()}"
+    url = f"sqlite:///{(tmp_path / 'fresh%test.db').as_posix()}"
     monkeypatch.setenv("DATABASE_URL", url)
     root = Path(__file__).resolve().parents[1]
     config = Config(str(root / "alembic.ini"))
