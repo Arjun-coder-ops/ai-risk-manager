@@ -42,6 +42,9 @@ and ECC's guidance for repeated operational workflows.
   stale or uncertain updates require a refresh before another action.
 - Read-only roles can inspect cases without mutation controls. Model scores are
   displayed as scores, not as probabilities of fraud.
+- Assessment evidence is read independently from the case, with its own error
+  and retry state. Observed direction and model attribution are distinct, and
+  heuristic fallback is explicitly identified.
 
 ## Required state review
 

@@ -28,6 +28,9 @@ test('investigates a real case, handles a stale update and enforces tenant roles
   await page.getByRole('button', { name: /M-BROWSER/ }).focus();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { name: 'Activity' })).toBeVisible();
+  await expect(page.getByText('Observed value: below historical baseline')).toBeVisible();
+  await expect(page.getByText('Model attribution: increases model estimated risk')).toBeVisible();
+  await expect(page.getByText('Review synthetic case.')).toBeVisible();
   await checkAccessibility(page);
   await page.getByLabel('Comment', { exact: true }).fill('Browser test investigation note');
   await page.getByRole('button', { name: 'Add comment' }).click();

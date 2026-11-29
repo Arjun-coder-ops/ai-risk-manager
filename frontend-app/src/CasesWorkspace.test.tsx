@@ -2,13 +2,14 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, expect, it, vi } from 'vitest';
 import { CasesWorkspace } from './CasesWorkspace';
 
-const item = { id: 'case-1', merchant_id: 'merchant-1', risk_score: 0.8, risk_level: 'HIGH', model_version: 'v1', policy_version: 'p1', status: 'OPEN', version: 3, priority: 'HIGH', final_decision: null, created_at: '2026-01-01T00:00:00Z' };
+const item = { id: 'case-1', merchant_id: 'merchant-1', risk_assessment_id: 'assessment-1', risk_score: 0.8, risk_level: 'HIGH', model_version: 'v1', policy_version: 'p1', status: 'OPEN', version: 3, priority: 'HIGH', final_decision: null, created_at: '2026-01-01T00:00:00Z' };
 const response = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 function mockApi(mutation?: (path: string, init: RequestInit) => Response) {
   return vi.fn(async (path: string, init: RequestInit = {}) => {
     if (init.method === 'POST' && mutation) return mutation(path, init);
+    if (path.includes('/risk-assessments/')) return response({ evidence: [{ feature_label: 'Device activity', observed_value_direction: 'below_historical_baseline', attribution_direction: 'increases_model_estimated_risk', explanation_provenance: { method: 'tree_shap' } }, { feature: 'volume', observed_value_direction: 'above_historical_baseline', explanation_provenance: { method: 'heuristic_deviation_fallback' } }], policy_decision: { action_description: 'Review this case.' } });
     if (path.includes('/events')) return response({ events: [{ id: 'e1', event_type: 'case.comment_added', actor_user_id: 'user-1', payload: { note: 'Review the evidence' }, created_at: item.created_at }] });
     if (path.includes('/cases/case-1')) return response(item);
     return response({ cases: [item], pagination: { page: 1, total: 1, total_pages: 1 } });
@@ -27,6 +28,28 @@ it('shows the history while restricting a viewer to read-only access', async () 
   expect(screen.getByText('Your role has read-only access to this case.')).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Add comment' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Update status' })).toBeNull();
+});
+
+it('keeps observed change, attribution and heuristic evidence distinct', async () => {
+  await openCase();
+  expect(await screen.findByText('Observed value: below historical baseline')).toBeTruthy();
+  expect(screen.getByText('Model attribution: increases model estimated risk')).toBeTruthy();
+  expect(screen.getByText('Heuristic deviation; not a model attribution.')).toBeTruthy();
+  expect(screen.getByText('Review this case.')).toBeTruthy();
+});
+
+it('keeps case actions available when evidence fails and supports retry', async () => {
+  let attempts = 0;
+  const base = mockApi();
+  const mock = vi.fn(async (path: string, init: RequestInit = {}) => {
+    if (path.includes('/risk-assessments/') && attempts++ === 0) return response({ reason: 'Evidence unavailable.' }, 503);
+    return base(path, init);
+  });
+  await openCase('analyst', mock);
+  expect((await screen.findByRole('alert')).textContent).toContain('Evidence unavailable.');
+  expect(screen.getByRole('button', { name: 'Add comment' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Retry evidence' }));
+  expect(await screen.findByText('Observed value: below historical baseline')).toBeTruthy();
 });
 
 it('sends a comment and refreshes the activity', async () => {

@@ -40,7 +40,7 @@ def main():
             session.add_all([merchant, batch]); session.flush()
             observation = MerchantDayObservation(organization_id=org.id, merchant_id=merchant.id, ingestion_batch_id=batch.id, observation_date=date(2026, 1, 1), n_transactions=100, n_failed=5, avg_amount=50.0, amount_std=10.0, n_unique_users=80, n_new_users=10, n_devices=60, distinct_regions_seen=2)
             session.add(observation); session.flush()
-            assessment = RiskAssessment(organization_id=org.id, merchant_day_observation_id=observation.id, model_version="synthetic-test-model", policy_version="synthetic-test-policy", risk_score=0.91, risk_level="HIGH", status="ok", evidence=[], policy_decision={})
+            assessment = RiskAssessment(organization_id=org.id, merchant_day_observation_id=observation.id, model_version="synthetic-test-model", policy_version="synthetic-test-policy", risk_score=0.91, risk_level="HIGH", status="ok", evidence=[{"feature_label": "Test volume", "observed_value_direction": "below_historical_baseline", "attribution_direction": "increases_model_estimated_risk", "explanation_provenance": {"method": "tree_shap"}}], policy_decision={"action_description": "Review synthetic case."})
             session.add(assessment); session.flush()
             case = InvestigationCase(organization_id=org.id, merchant_id=merchant.id, risk_assessment_id=assessment.id, status="OPEN", priority="HIGH")
             session.add(case); session.flush()

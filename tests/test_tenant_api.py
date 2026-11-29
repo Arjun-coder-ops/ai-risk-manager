@@ -556,6 +556,9 @@ class TestTenantRiskAssessmentAndCases:
         assert assessment["policy_decision"]["action_code"] == "PRIORITY_INVESTIGATION"
         assert assessment["case_id"]
         assert assessment["evidence"][0]["feature"] == "txn_volume_zscore"
+        contract = client.get("/api/v1/openapi.json").get_json()
+        evidence_schema = contract["components"]["schemas"]["RiskAssessment"]["properties"]["evidence"]
+        assert evidence_schema == {"type": "array", "items": {"type": "object"}}
 
         replay = client.post(
             "/api/v1/risk-assessments",
