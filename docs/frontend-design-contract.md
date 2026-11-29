@@ -48,3 +48,9 @@ and ECC's guidance for repeated operational workflows.
 Record screenshots and observations for loading, empty, error, partial,
 success, and permission states before claiming the UI is verified. If a state
 cannot be exercised, record it as untested rather than passing the design gate.
+
+The browser workflow runs axe-core WCAG-tagged automated checks on sign-in,
+the merchant directory, an investigation, and the mobile read-only view. It
+also checks selected keyboard interactions. Automated checks cannot establish
+WCAG conformance; manual keyboard, screen-reader, zoom, and remaining state
+reviews are still required.

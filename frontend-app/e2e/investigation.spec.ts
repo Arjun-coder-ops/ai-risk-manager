@@ -1,4 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+
+async function checkAccessibility(page: Page) {
+  const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
+  expect(result.violations.map(({ id, nodes }) => ({ id, targets: nodes.map(node => node.target) }))).toEqual([]);
+}
 
 async function signIn(page: Page, email: string, organization = 'browser-test') {
   await page.getByLabel('Organization slug').fill(organization);
@@ -11,11 +17,18 @@ async function signIn(page: Page, email: string, organization = 'browser-test') 
 test('investigates a real case, handles a stale update and enforces tenant roles', async ({ page, request }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
+  await checkAccessibility(page);
+  await page.keyboard.press('Tab');
+  await expect(page.getByLabel('Organization slug')).toBeFocused();
   await signIn(page, 'admin@browser.test');
   await expect(page.getByText('Browser Test Merchant')).toBeVisible();
-  await page.getByRole('button', { name: 'Investigations' }).click();
-  await page.getByRole('button', { name: /M-BROWSER/ }).click();
+  await checkAccessibility(page);
+  await page.getByRole('button', { name: 'Investigations' }).focus();
+  await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: /M-BROWSER/ }).focus();
+  await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { name: 'Activity' })).toBeVisible();
+  await checkAccessibility(page);
   await page.getByLabel('Comment', { exact: true }).fill('Browser test investigation note');
   await page.getByRole('button', { name: 'Add comment' }).click();
   await expect(page.getByText('Browser test investigation note')).toBeVisible();
@@ -51,6 +64,7 @@ test('investigates a real case, handles a stale update and enforces tenant roles
   await page.getByRole('button', { name: 'Investigations' }).click();
   await page.getByRole('button', { name: /M-BROWSER/ }).click();
   await expect(page.getByText('Your role has read-only access to this case.')).toBeVisible();
+  await checkAccessibility(page);
   await expect(page.getByRole('button', { name: 'Add comment' })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 
