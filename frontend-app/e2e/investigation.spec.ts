@@ -31,6 +31,10 @@ test('investigates a real case, handles a stale update and enforces tenant roles
   await expect(page.getByText('Observed value: below historical baseline')).toBeVisible();
   await expect(page.getByText('Model attribution: increases model estimated risk')).toBeVisible();
   await expect(page.getByText('Review synthetic case.')).toBeVisible();
+  await page.getByLabel('Assign case to').selectOption({ label: 'admin@browser.test (admin)' });
+  await page.getByRole('button', { name: 'Update assignment' }).click();
+  await expect(page.getByText('Assignment updated.')).toBeVisible();
+  await expect(page.getByText('admin@browser.test', { exact: true }).last()).toBeVisible();
   await checkAccessibility(page);
   await page.getByLabel('Comment', { exact: true }).fill('Browser test investigation note');
   await page.getByRole('button', { name: 'Add comment' }).click();
@@ -69,6 +73,7 @@ test('investigates a real case, handles a stale update and enforces tenant roles
   await expect(page.getByText('Your role has read-only access to this case.')).toBeVisible();
   await checkAccessibility(page);
   await expect(page.getByRole('button', { name: 'Add comment' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Update assignment' })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 
   const viewerLogin = await request.post('/api/v1/auth/login', { data: { email: 'viewer@browser.test', password: 'browser-test-password', organization_slug: 'browser-test' } });

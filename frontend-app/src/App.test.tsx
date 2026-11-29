@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from './main';
 
-const session = { access_token: 'test-token', organization: { name: 'Test Organization' }, user: { email: 'analyst@example.test', role: 'analyst' } };
+const session = { access_token: 'test-token', organization: { name: 'Test Organization' }, user: { id: 'user-1', email: 'analyst@example.test', role: 'analyst' } };
 const response = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });

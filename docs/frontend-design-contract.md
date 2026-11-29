@@ -45,6 +45,8 @@ and ECC's guidance for repeated operational workflows.
 - Assessment evidence is read independently from the case, with its own error
   and retry state. Observed direction and model attribution are distinct, and
   heuristic fallback is explicitly identified.
+- Administrators can assign active members; investigators and analysts can
+  self-assign or unassign. Assignment updates include the displayed version.
 
 ## Required state review
 
