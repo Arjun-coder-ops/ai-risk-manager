@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import json
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -31,3 +32,11 @@ def test_compose_defaults_bootstrap_registration_to_disabled():
     assert "ALLOW_BOOTSTRAP_REGISTRATION=false" in env_example
     assert "MAX_CSV_INGESTION_ROWS=${MAX_CSV_INGESTION_ROWS:-1000}" in compose
     assert "MAX_CSV_INGESTION_ROWS=1000" in env_example
+
+
+def test_vercel_build_serves_vite_and_forwards_api_to_render():
+    config = json.loads((ROOT / "frontend" / "vercel.json").read_text(encoding="utf-8"))
+    assert config["framework"] == "vite"
+    assert config["outputDirectory"] == "dist"
+    assert "VITE_API_BASE=''" in config["buildCommand"]
+    assert {"source": "/api/:path*", "destination": "https://ai-risk-manager-4048.onrender.com/api/:path*"} in config["rewrites"]

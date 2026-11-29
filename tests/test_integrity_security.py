@@ -18,7 +18,7 @@ from validation import ObservationValidationError  # noqa: E402
 
 
 DATA_PATH = Path(__file__).parent.parent / "data" / "raw" / "merchant_daily_transactions.csv"
-FRONTEND_PATH = Path(__file__).parent.parent / "frontend" / "index.html"
+FRONTEND_SOURCE = Path(__file__).parent.parent / "frontend" / "src"
 
 
 @pytest.fixture(scope="module")
@@ -185,6 +185,9 @@ class TestApiAndFrontendSecurity:
             assert client.get(offline_artifact).status_code == 404
 
     def test_frontend_uses_no_innerhtml_sink_for_dynamic_api_data(self):
-        frontend = FRONTEND_PATH.read_text(encoding="utf-8")
-        assert "innerHTML" not in frontend
-        assert "textContent" in frontend
+        source_files = list(FRONTEND_SOURCE.glob("*.tsx"))
+        assert source_files
+        for path in source_files:
+            source = path.read_text(encoding="utf-8")
+            assert "dangerouslySetInnerHTML" not in source
+            assert ".innerHTML" not in source

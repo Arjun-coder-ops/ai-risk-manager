@@ -24,19 +24,19 @@ jobs:
         with:
           node-version: '24'
           cache: npm
-          cache-dependency-path: frontend-app/package-lock.json
+          cache-dependency-path: frontend/package-lock.json
       - name: Install API test dependencies
         run: |
           sed 's/^psycopg[^=]*==/psycopg==/' requirements.lock > "$RUNNER_TEMP/browser-constraints.txt"
           python -m pip install --constraint "$RUNNER_TEMP/browser-constraints.txt" \
             Flask flask-cors fastapi a2wsgi PyJWT SQLAlchemy uvicorn numpy pandas scikit-learn joblib
       - name: Install frontend and browser
-        working-directory: frontend-app
+        working-directory: frontend
         run: |
           npm ci --no-audit --no-fund
           npx playwright install --with-deps chromium
       - name: Run investigation browser workflow
-        working-directory: frontend-app
+        working-directory: frontend
         run: npm run test:e2e
 
   frontend:
@@ -45,14 +45,14 @@ jobs:
     timeout-minutes: 10
     defaults:
       run:
-        working-directory: frontend-app
+        working-directory: frontend
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
           cache: npm
-          cache-dependency-path: frontend-app/package-lock.json
+          cache-dependency-path: frontend/package-lock.json
       - run: npm ci --no-audit --no-fund
       - run: npm test
       - run: npm run build
@@ -79,7 +79,7 @@ jobs:
         run: >-
           python -m pytest tests/test_integrity_security.py
           tests/test_transaction_validation.py tests/test_evaluation_protocols.py
-          tests/test_evaluation_metrics.py -q
+          tests/test_evaluation_metrics.py tests/test_deployment_config.py -q
 
   postgres-membership:
     name: PostgreSQL membership invariants

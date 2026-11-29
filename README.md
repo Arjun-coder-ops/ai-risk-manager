@@ -49,8 +49,8 @@ Merchant-facing explanation
 
 Backend: an incremental FastAPI/ASGI gateway mounts the compatibility-tested
 Flask routes while typed endpoints migrate in small, contract-tested groups
-(see `backend/asgi.py`). Frontend: a single-page dashboard
-(`frontend/index.html`) that calls the API directly.
+(see `backend/asgi.py`). Frontend: a React and TypeScript tenant workspace in
+`frontend/`, with an authenticated merchant directory and investigation cases.
 
 ## How It Works
 
@@ -74,7 +74,7 @@ Flask routes while typed endpoints migrate in small, contract-tested groups
    or returns an explicit failure/insufficient-evidence result instead of
    guessing.
 7. `backend/app.py` — REST API + audit logging around the engine.
-8. `frontend/index.html` — dashboard.
+8. `frontend/` — React merchant and investigation workspace.
 
 ## Dataset
 
@@ -299,9 +299,11 @@ pytest tests/ -v
 # 4. Start the ASGI API gateway (port 8000)
 uvicorn backend.asgi:app --host 127.0.0.1 --port 8000
 
-# 5. Serve the dashboard from an allowed local origin
+# 5. Start the frontend development server
 # In a second terminal at the repository root:
-python -m http.server 3000 -d frontend
+cd frontend
+npm ci
+npm run dev
 # Open http://localhost:3000
 ```
 
@@ -312,18 +314,26 @@ value from `.env`. A hash protects against an unexpected artifact change only
 when the code and configuration holding the trusted digest are protected.
 The frozen-model evaluation scripts apply the same digest check.
 
-The new React frontend is an early tenant-workspace slice with sign-in, a
+The React frontend is an early tenant-workspace slice with sign-in, a
 paginated merchant directory, and an investigation workspace for viewing cases,
 activity, comments, and status changes. Start the API as above, then run
-`cd frontend-app && npm ci && npm run dev` and open the local Vite URL. Vite
+`cd frontend && npm ci && npm run dev` and open the local Vite URL. Vite
 proxies `/api` to the API on port 8000. For a separately hosted API, set
 `VITE_API_BASE` at build time and configure the backend's allowed origin.
 The token is kept in browser memory and is lost on reload; signing out clears
 the local token but does not revoke the server-issued token. An existing tenant
-account is required. The static synthetic demo remains in `frontend/`.
+account is required. The previous static dashboard has been removed; its
+legacy synthetic API endpoints remain separate from the tenant API.
+
+For the existing Vercel project, the project root is `frontend`. Its
+`vercel.json` installs and builds the React app and forwards `/api` to
+`https://ai-risk-manager-4048.onrender.com` through Vercel. The production
+build intentionally uses same-origin API URLs; update the rewrite if the
+Render service URL changes. A successful local build does not verify the
+external Vercel or Render configuration.
 
 To run the isolated investigation browser test, install the locked Python
-dependencies, then run `cd frontend-app`, `npm ci`, `npx playwright install
+dependencies, then run `cd frontend`, `npm ci`, `npx playwright install
 chromium`, and `npm run test:e2e`. The test starts its own API and Vite servers
 on ports 18765 and 18766 with a temporary SQLite database and synthetic test
 accounts. It requires Python on `PATH` and does not use the configured tenant
@@ -347,8 +357,8 @@ uvicorn backend.asgi:app --host 127.0.0.1 --port 8000
 
 **CORS is not authentication or authorization.** The authenticated `/api/v1`
 surface enforces bearer authentication, RBAC, and organization-scoped queries.
-The legacy `/api/risk` and static dashboard routes remain synthetic-data demo
-surfaces and must never receive tenant or personal data. The dashboard API
+The legacy `/api/risk` routes remain synthetic-data demo surfaces and must
+never receive tenant or personal data. The legacy API
 deliberately omits simulator ground-truth labels; they remain available only to
 offline evaluation code.
 
@@ -396,8 +406,8 @@ latency baseline; it is not a production load or capacity claim.
   device/network graph features.
 - Cost assumptions are illustrative placeholders, not calibrated to real
   Razorpay unit economics.
-- The dashboard is a static single-page app for demo purposes, not
-  production-hardened (no authentication, RBAC, or tenant isolation).
+- The React workspace covers only part of the planned product; it needs further
+  accessibility review, operational validation, and production hardening.
 - SHAP is used when the installed model/explainer combination supports it;
   the engine uses a transparent heuristic fallback if it does not. SHAP
   impact direction is distinct from the observed feature-value direction;
@@ -420,7 +430,7 @@ latency baseline; it is not a production load or capacity claim.
 ai-risk-manager/
 ├── backend/asgi.py             # FastAPI gateway + mounted Flask compatibility API
 ├── backend/app.py              # Flask compatibility API + audit logging
-├── frontend/index.html         # Dashboard (single-page, no build step)
+├── frontend/                   # React tenant workspace and browser tests
 ├── model/
 │   ├── generate_data.py        # synthetic data generator (documented)
 │   ├── features.py             # leakage-safe feature engineering

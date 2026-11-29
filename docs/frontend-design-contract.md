@@ -11,8 +11,8 @@ The first slice serves risk analysts and investigators who need to sign in to
 an organization and locate its merchants. Their primary action is opening the
 merchant list; investigation and model-lifecycle screens follow as separate
 milestones. Organization data must come from the authenticated `/api/v1`
-endpoints. The existing static dashboard is a synthetic-only demo and remains
-separate from tenant workflows.
+endpoints. The previous static dashboard has been removed; its legacy
+synthetic-only API endpoints remain separate from tenant workflows.
 
 ## Direction
 

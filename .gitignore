@@ -8,7 +8,7 @@ data/*.db
 *.egg-info/
 .DS_Store
 node_modules/
-frontend-app/dist/
-frontend-app/evidence/
-frontend-app/test-results/
-frontend-app/playwright-report/
+frontend/dist/
+frontend/evidence/
+frontend/test-results/
+frontend/playwright-report/

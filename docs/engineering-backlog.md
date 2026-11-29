@@ -35,8 +35,8 @@ verified. The current evaluation data is synthetic.
 3. **ML lifecycle:** add traceable experiment runs, a model release registry,
    promotion gates, controlled rollback, and observed drift/quality monitoring.
    Record real operational measurements rather than inventing them.
-4. **Product frontend:** audit the existing static dashboard; use ECC's local
-   frontend design guidance for the requested information architecture and screens; implement
+4. **Product frontend:** continue using ECC's local frontend design guidance
+   for the requested information architecture and screens; implement
    accessible, responsive frontend workflows against real APIs or explicitly
    labeled demonstration data. Expand the investigation browser workflow beyond
    the synthetic, temporary-database case and complete accessibility checks.
