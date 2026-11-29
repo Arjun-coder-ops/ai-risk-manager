@@ -31,10 +31,14 @@ test('investigates a real case, handles a stale update and enforces tenant roles
   await checkAccessibility(page);
   await page.getByRole('button', { name: 'Merchants', exact: true }).click();
   await expect(page.getByText('M-UPLOAD')).toBeVisible();
-  await page.getByRole('button', { name: 'Investigations' }).focus();
+  await page.getByRole('button', { name: 'Risk assessment' }).focus();
   await page.keyboard.press('Enter');
-  await page.getByRole('button', { name: /M-BROWSER/ }).focus();
-  await page.keyboard.press('Enter');
+  await page.getByLabel('Merchant ID').fill('M-UPLOAD');
+  await page.getByLabel('Observation date').fill('2026-01-01');
+  await page.getByRole('button', { name: 'Create assessment' }).click();
+  await expect(page.getByRole('heading', { name: 'Assessment result' })).toBeVisible();
+  await checkAccessibility(page);
+  await page.getByRole('button', { name: 'Open investigation' }).click();
   await expect(page.getByRole('heading', { name: 'Activity' })).toBeVisible();
   await expect(page.getByText('Observed value: below historical baseline')).toBeVisible();
   await expect(page.getByText('Model attribution: increases model estimated risk')).toBeVisible();
@@ -80,7 +84,7 @@ test('investigates a real case, handles a stale update and enforces tenant roles
   await expect(page.getByText(/Your role has read-only access/)).toBeVisible();
   await expect(page.getByLabel('CSV file')).toHaveCount(0);
   await page.getByRole('button', { name: 'Investigations' }).click();
-  await page.getByRole('button', { name: /M-BROWSER/ }).click();
+  await page.getByRole('button', { name: /M-UPLOAD/ }).click();
   await expect(page.getByText('Your role has read-only access to this case.')).toBeVisible();
   await checkAccessibility(page);
   await expect(page.getByRole('button', { name: 'Add comment' })).toHaveCount(0);

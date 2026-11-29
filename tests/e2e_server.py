@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -46,7 +47,18 @@ def main():
             session.add(case); session.flush()
             session.add(InvestigationEvent(organization_id=org.id, case_id=case.id, actor_user_id=admin.id, event_type="case.created_from_risk_assessment", payload={}))
             session.commit()
-        uvicorn.run("backend.asgi:app", host="127.0.0.1", port=18765, log_level="warning")
+        # Test-only deterministic engine: exercise the real assessment endpoint
+        # without depending on a model artifact or making performance claims.
+        from backend.asgi import app, flask_app
+
+        class BrowserRiskEngine:
+            model_version = "synthetic-test-model"
+
+            def score_merchant_day(self, history, target_date, merchant_id):
+                return SimpleNamespace(status="ok", risk_score=0.91, risk_level="HIGH", model_version=self.model_version, policy_version="synthetic-test-policy", signals=[{"feature_label": "Test volume", "observed_value_direction": "below_historical_baseline", "attribution_direction": "increases_model_estimated_risk", "explanation_provenance": {"method": "tree_shap"}}], policy_decision={"action_description": "Review synthetic case."}, recommended_action="Review synthetic case.", reason=None)
+
+        flask_app.extensions["risk_engine"] = BrowserRiskEngine()
+        uvicorn.run(app, host="127.0.0.1", port=18765, log_level="warning")
 
 
 if __name__ == "__main__":

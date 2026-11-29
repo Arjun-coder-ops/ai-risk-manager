@@ -10,13 +10,13 @@ const transitions: Record<string, string[]> = { OPEN: ['IN_REVIEW', 'ESCALATED',
 const label = (value: string) => value.toLowerCase().replaceAll('_', ' ');
 const date = (value: string) => { const parsed = new Date(value); return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString(); };
 
-export function CasesWorkspace({ token, role, userId, onExpired }: { token: string; role: string; userId: string; onExpired: () => void }) {
+export function CasesWorkspace({ token, role, userId, onExpired, initialCaseId = null }: { token: string; role: string; userId: string; onExpired: () => void; initialCaseId?: string | null }) {
   const [page, setPage] = useState(1);
   const [list, setList] = useState<CasePage | null>(null);
   const [listError, setListError] = useState('');
   const [listLoading, setListLoading] = useState(true);
   const [listRefresh, setListRefresh] = useState(0);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(initialCaseId);
   const [detail, setDetail] = useState<Case | null>(null);
   const [events, setEvents] = useState<Event[]>([]);
   const [detailError, setDetailError] = useState('');

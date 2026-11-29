@@ -50,6 +50,9 @@ and ECC's guidance for repeated operational workflows.
 - Merchant-day CSV uploads are limited to admins and analysts. Show partial
   results and row errors, and reuse the request key for retries of the same
   selected file while the page remains open.
+- Assessment creation uses a tenant's stored merchant-day observation, shows
+  insufficient-data results without inventing scores, and opens the related
+  investigation when one was created. Only admins and analysts can create it.
 
 ## Required state review
 

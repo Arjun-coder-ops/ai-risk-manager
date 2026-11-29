@@ -316,8 +316,8 @@ The frozen-model evaluation scripts apply the same digest check.
 
 The React frontend is an early tenant-workspace slice with sign-in, a
 paginated merchant directory, merchant-day CSV uploads for administrators and
-analysts, and an investigation workspace for viewing cases, activity, comments,
-and status changes. Start the API as above, then run
+analysts, assessment creation for stored merchant days, and an investigation
+workspace for viewing cases, activity, comments, and status changes. Start the API as above, then run
 `cd frontend && npm ci && npm run dev` and open the local Vite URL. Vite
 proxies `/api` to the API on port 8000. For a separately hosted API, set
 `VITE_API_BASE` at build time and configure the backend's allowed origin.
@@ -344,7 +344,9 @@ dependencies, then run `cd frontend`, `npm ci`, `npx playwright install
 chromium`, and `npm run test:e2e`. The test starts its own API and Vite servers
 on ports 18765 and 18766 with a temporary SQLite database and synthetic test
 accounts. It requires Python on `PATH` and does not use the configured tenant
-database or model artifacts. On Linux, browser system dependencies may also be
+database or model artifacts. A deterministic test-only model exercises the
+upload-to-assessment-to-investigation workflow; it is not a model evaluation.
+On Linux, browser system dependencies may also be
 needed (`npx playwright install --with-deps chromium`).
 
 The API accepts browser requests only from the comma-separated origins in
