@@ -74,7 +74,7 @@ jobs:
           python -m pip install --constraint "$RUNNER_TEMP/api-constraints.txt" \
             Flask flask-cors fastapi a2wsgi httpx PyJWT SQLAlchemy alembic pytest numpy pandas scikit-learn joblib
       - name: Run API regression tests
-        run: python -m pytest tests/test_asgi_migration.py tests/test_tenant_api.py tests/test_backend_operations.py tests/test_artifact_integrity.py tests/test_case_version_migration.py -q
+        run: python -m pytest tests/test_asgi_migration.py tests/test_tenant_api.py tests/test_backend_operations.py tests/test_artifact_integrity.py tests/test_case_version_migration.py tests/test_provision_admin.py -q
       - name: Run data integrity and evaluation boundary tests
         run: >-
           python -m pytest tests/test_integrity_security.py

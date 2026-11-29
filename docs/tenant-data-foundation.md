@@ -59,6 +59,17 @@ to create an initial local administrator, then set it back to `false` and
 restart the service. Do not expose it publicly; production onboarding must use
 an invitation or enterprise identity-provider flow.
 
+For an operator who has direct access to a PostgreSQL database but no server
+shell, `python -m backend.provision_admin` creates an organization and its first
+administrator through the database without enabling the public bootstrap API.
+Run the command interactively from the repository root in an environment with
+the locked dependencies installed. It prompts for the external PostgreSQL URL
+and password without echoing them; do not pass either in arguments or share
+them in chat. Apply the database migrations first. The URL and selected account
+must point to the intended database; this command writes real records and does
+not import data from an old local SQLite database. The operator must arrange
+external database access and later restrict it as appropriate.
+
 `GET /health` is a liveness endpoint for the loaded inference artifact.
 `GET /ready` additionally performs a `SELECT 1` against the configured
 database and is therefore the Compose/container readiness probe. Neither
