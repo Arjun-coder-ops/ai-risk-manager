@@ -53,6 +53,10 @@ and ECC's guidance for repeated operational workflows.
 - Assessment creation uses a tenant's stored merchant-day observation, shows
   insufficient-data results without inventing scores, and opens the related
   investigation when one was created. Only admins and analysts can create it.
+- The account form requires password confirmation, explains the backend's
+  minimum length, and offers keyboard-accessible password visibility controls.
+  Registration uses the existing disabled-by-default bootstrap endpoint; a
+  public production onboarding mechanism is still required.
 
 ## Required state review
 

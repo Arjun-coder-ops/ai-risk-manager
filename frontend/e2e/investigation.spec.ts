@@ -9,7 +9,7 @@ async function checkAccessibility(page: Page) {
 async function signIn(page: Page, email: string, organization = 'browser-test') {
   await page.getByLabel('Organization slug').fill(organization);
   await page.getByLabel('Email address').fill(email);
-  await page.getByLabel('Password').fill('browser-test-password');
+  await page.getByLabel('Password', { exact: true }).fill('browser-test-password');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('heading', { name: /merchant explorer/i })).toBeVisible();
 }
@@ -18,6 +18,15 @@ test('investigates a real case, handles a stale update and enforces tenant roles
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
   await checkAccessibility(page);
+  await page.getByRole('button', { name: 'Show password' }).click();
+  await expect(page.getByLabel('Password', { exact: true })).toHaveAttribute('type', 'text');
+  await page.getByRole('button', { name: 'Hide password' }).click();
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page.getByText('Use at least 12 characters. A long, unique passphrase is recommended.')).toBeVisible();
+  await expect(page.getByLabel('Confirm password')).toBeVisible();
+  await checkAccessibility(page);
+  await page.getByRole('button', { name: 'Sign in instead' }).click();
+  await page.reload();
   await page.keyboard.press('Tab');
   await expect(page.getByLabel('Organization slug')).toBeFocused();
   await signIn(page, 'admin@browser.test');
