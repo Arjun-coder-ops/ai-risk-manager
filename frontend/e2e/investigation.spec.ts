@@ -23,6 +23,14 @@ test('investigates a real case, handles a stale update and enforces tenant roles
   await signIn(page, 'admin@browser.test');
   await expect(page.getByText('Browser Test Merchant')).toBeVisible();
   await checkAccessibility(page);
+  await page.getByRole('button', { name: 'Data ingestion' }).click();
+  await page.getByLabel('CSV file').setInputFiles({ name: 'merchant-days.csv', mimeType: 'text/csv', buffer: Buffer.from('merchant_id,date,n_transactions,n_failed,avg_amount,amount_std,n_unique_users,n_new_users,n_devices,distinct_regions_seen\nM-UPLOAD,2026-01-01,100,5,50,10,80,10,60,2\nM-BAD,2026-01-01,-1,5,50,10,80,10,60,2\n') });
+  await page.getByRole('button', { name: 'Upload CSV' }).click();
+  await expect(page.getByText('Received: 2 · Accepted: 1 · Rejected: 1')).toBeVisible();
+  await expect(page.getByText(/Line 3:/)).toBeVisible();
+  await checkAccessibility(page);
+  await page.getByRole('button', { name: 'Merchants', exact: true }).click();
+  await expect(page.getByText('M-UPLOAD')).toBeVisible();
   await page.getByRole('button', { name: 'Investigations' }).focus();
   await page.keyboard.press('Enter');
   await page.getByRole('button', { name: /M-BROWSER/ }).focus();
@@ -68,6 +76,9 @@ test('investigates a real case, handles a stale update and enforces tenant roles
   await page.getByRole('button', { name: 'Sign out' }).click();
   await page.setViewportSize({ width: 390, height: 844 });
   await signIn(page, 'viewer@browser.test');
+  await page.getByRole('button', { name: 'Data ingestion' }).click();
+  await expect(page.getByText(/Your role has read-only access/)).toBeVisible();
+  await expect(page.getByLabel('CSV file')).toHaveCount(0);
   await page.getByRole('button', { name: 'Investigations' }).click();
   await page.getByRole('button', { name: /M-BROWSER/ }).click();
   await expect(page.getByText('Your role has read-only access to this case.')).toBeVisible();

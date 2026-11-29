@@ -315,8 +315,9 @@ when the code and configuration holding the trusted digest are protected.
 The frozen-model evaluation scripts apply the same digest check.
 
 The React frontend is an early tenant-workspace slice with sign-in, a
-paginated merchant directory, and an investigation workspace for viewing cases,
-activity, comments, and status changes. Start the API as above, then run
+paginated merchant directory, merchant-day CSV uploads for administrators and
+analysts, and an investigation workspace for viewing cases, activity, comments,
+and status changes. Start the API as above, then run
 `cd frontend && npm ci && npm run dev` and open the local Vite URL. Vite
 proxies `/api` to the API on port 8000. For a separately hosted API, set
 `VITE_API_BASE` at build time and configure the backend's allowed origin.
@@ -324,6 +325,12 @@ The token is kept in browser memory and is lost on reload; signing out clears
 the local token but does not revoke the server-issued token. An existing tenant
 account is required. The previous static dashboard has been removed; its
 legacy synthetic API endpoints remain separate from the tenant API.
+
+CSV uploads report accepted and rejected rows separately. If the connection
+fails during an upload, retry the same selected file on the same page: the
+request key is kept in memory for a safe replay. Leaving the page or selecting
+another file starts a new request. The API applies its own request and row
+limits and rejects duplicate observations.
 
 For the existing Vercel project, the project root is `frontend`. Its
 `vercel.json` installs and builds the React app and forwards `/api` to

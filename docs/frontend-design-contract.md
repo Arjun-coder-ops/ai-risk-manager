@@ -47,6 +47,9 @@ and ECC's guidance for repeated operational workflows.
   heuristic fallback is explicitly identified.
 - Administrators can assign active members; investigators and analysts can
   self-assign or unassign. Assignment updates include the displayed version.
+- Merchant-day CSV uploads are limited to admins and analysts. Show partial
+  results and row errors, and reuse the request key for retries of the same
+  selected file while the page remains open.
 
 ## Required state review
 
