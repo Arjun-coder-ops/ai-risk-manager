@@ -322,6 +322,14 @@ The token is kept in browser memory and is lost on reload; signing out clears
 the local token but does not revoke the server-issued token. An existing tenant
 account is required. The static synthetic demo remains in `frontend/`.
 
+To run the isolated investigation browser test, install the locked Python
+dependencies, then run `cd frontend-app`, `npm ci`, `npx playwright install
+chromium`, and `npm run test:e2e`. The test starts its own API and Vite servers
+on ports 18765 and 18766 with a temporary SQLite database and synthetic test
+accounts. It requires Python on `PATH` and does not use the configured tenant
+database or model artifacts. On Linux, browser system dependencies may also be
+needed (`npx playwright install --with-deps chromium`).
+
 The API accepts browser requests only from the comma-separated origins in
 `ALLOWED_ORIGINS` (default: `http://localhost:3000,http://127.0.0.1:3000`).
 Set it explicitly when using another local frontend origin, for example:

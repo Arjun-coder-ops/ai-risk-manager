@@ -1,0 +1,65 @@
+import { expect, test, type Page } from '@playwright/test';
+
+async function signIn(page: Page, email: string, organization = 'browser-test') {
+  await page.getByLabel('Organization slug').fill(organization);
+  await page.getByLabel('Email address').fill(email);
+  await page.getByLabel('Password').fill('browser-test-password');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('heading', { name: /merchant explorer/i })).toBeVisible();
+}
+
+test('investigates a real case, handles a stale update and enforces tenant roles', async ({ page, request }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await signIn(page, 'admin@browser.test');
+  await expect(page.getByText('Browser Test Merchant')).toBeVisible();
+  await page.getByRole('button', { name: 'Investigations' }).click();
+  await page.getByRole('button', { name: /M-BROWSER/ }).click();
+  await expect(page.getByRole('heading', { name: 'Activity' })).toBeVisible();
+  await page.getByLabel('Comment', { exact: true }).fill('Browser test investigation note');
+  await page.getByRole('button', { name: 'Add comment' }).click();
+  await expect(page.getByText('Browser test investigation note')).toBeVisible();
+
+  const login = await request.post('/api/v1/auth/login', { data: { email: 'admin@browser.test', password: 'browser-test-password', organization_slug: 'browser-test' } });
+  expect(login.ok()).toBeTruthy();
+  const token = (await login.json()).access_token;
+  const headers = { Authorization: `Bearer ${token}` };
+  const list = await request.get('/api/v1/cases', { headers });
+  expect(list.ok()).toBeTruthy();
+  const caseRecord = (await list.json()).cases[0];
+  const concurrent = await request.post(`/api/v1/cases/${caseRecord.id}/transitions`, { headers, data: { status: 'ESCALATED', expected_version: caseRecord.version, note: 'Concurrent review' } });
+  expect(concurrent.ok()).toBeTruthy();
+
+  await page.getByLabel('New status').selectOption('IN_REVIEW');
+  await page.getByRole('button', { name: 'Update status' }).click();
+  await expect(page.getByRole('alert')).toContainText('This case changed');
+  await expect(page.getByRole('button', { name: 'Update status' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Refresh case' }).click();
+  await expect(page.getByText('Concurrent review')).toBeVisible();
+  await page.getByLabel('New status').selectOption('RESOLVED');
+  await page.getByLabel('Final decision').fill('cleared');
+  await page.getByLabel('Decision note (required)').fill('Reviewed and resolved');
+  await page.getByRole('button', { name: 'Update status' }).click();
+  await expect(page.getByText('Reviewed and resolved')).toBeVisible();
+  await expect(page.getByText('cleared', { exact: true })).toBeVisible();
+
+  const persisted = await request.get(`/api/v1/cases/${caseRecord.id}`, { headers });
+  expect((await persisted.json()).status).toBe('RESOLVED');
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page, 'viewer@browser.test');
+  await page.getByRole('button', { name: 'Investigations' }).click();
+  await page.getByRole('button', { name: /M-BROWSER/ }).click();
+  await expect(page.getByText('Your role has read-only access to this case.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add comment' })).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+
+  const viewerLogin = await request.post('/api/v1/auth/login', { data: { email: 'viewer@browser.test', password: 'browser-test-password', organization_slug: 'browser-test' } });
+  const viewerToken = (await viewerLogin.json()).access_token;
+  const forbidden = await request.post(`/api/v1/cases/${caseRecord.id}/comments`, { headers: { Authorization: `Bearer ${viewerToken}` }, data: { note: 'Unauthorized' } });
+  expect(forbidden.status()).toBe(403);
+  const foreignLogin = await request.post('/api/v1/auth/login', { data: { email: 'other@browser.test', password: 'browser-test-password', organization_slug: 'other-test' } });
+  const foreignToken = (await foreignLogin.json()).access_token;
+  const foreign = await request.get(`/api/v1/cases/${caseRecord.id}`, { headers: { Authorization: `Bearer ${foreignToken}` } });
+  expect(foreign.status()).toBe(404);
+});

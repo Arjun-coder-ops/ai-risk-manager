@@ -38,7 +38,8 @@ verified. The current evaluation data is synthetic.
 4. **Product frontend:** audit the existing static dashboard; use ECC's local
    frontend design guidance for the requested information architecture and screens; implement
    accessible, responsive frontend workflows against real APIs or explicitly
-   labeled demonstration data. Exercise the end-to-end investigation flow.
+   labeled demonstration data. Expand the investigation browser workflow beyond
+   the synthetic, temporary-database case and complete accessibility checks.
 5. **Quality gates:** broaden CI to formatting, linting, types, full tests,
    frontend build, security scanning, container build, and relevant ML smoke
    tests as those components become available.
