@@ -6,3 +6,12 @@
 .password-input{position:relative}.form-wrap .password-input input{padding-right:52px}.password-toggle{position:absolute;right:4px;top:4px;width:38px;height:38px;display:grid;place-items:center;border:0;background:transparent;color:#365746;border-radius:5px}.password-toggle:hover{background:#edf3ec}.password-help{font-size:12px;line-height:1.5;color:#4b6055;margin:7px 0 0}.login-help .text-button{padding:5px 2px}
 .history-section{margin-bottom:22px}.back-link{padding:8px 0;margin-bottom:22px}
 :root .state{color:#4b6055}
+.feedback-panel{margin-top:1.5rem;padding-top:1rem;border-top:1px solid var(--line)}
+.feedback-list{display:grid;gap:.75rem;padding:0;list-style:none}
+.feedback-card{display:grid;gap:.45rem;padding:.8rem;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+.feedback-card>div{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap}
+.feedback-card p{margin:0;color:var(--ink)}
+.feedback-card small{color:var(--muted)}
+.feedback-status{font-size:.75rem;color:#8a5b00}
+.feedback-status.verified{color:#206b47}
+.feedback-form{display:grid;gap:.5rem;margin-top:1rem}

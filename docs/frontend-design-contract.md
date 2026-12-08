@@ -57,6 +57,9 @@ and ECC's guidance for repeated operational workflows.
   assessment history. History reads have independent retry states; analysts
   and admins can prefill a new assessment from an observation, while all
   permitted roles can open a linked investigation.
+- Assessment and case views expose human feedback independently from model
+  evidence. Analysts and investigators can submit a labeled outcome with
+  notes; only administrators can verify pending feedback.
 - The account form requires password confirmation, explains the backend's
   minimum length, and offers keyboard-accessible password visibility controls.
   Registration uses the existing disabled-by-default bootstrap endpoint; a
