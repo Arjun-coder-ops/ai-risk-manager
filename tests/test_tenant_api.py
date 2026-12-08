@@ -547,6 +547,32 @@ class TestTenantRiskAssessmentAndCases:
         assert score.status_code == 201, score.get_json()
         return token, score.get_json()
 
+    def test_merchant_history_is_paginated_and_tenant_scoped(self, client, monkeypatch):
+        token, assessment = self._create_case(client, monkeypatch, "merchant-history")
+        headers = auth_headers(token)
+        merchant = client.get("/api/v1/merchants", headers=headers).get_json()["merchants"][0]
+        path = f"/api/v1/merchants/{merchant['id']}"
+        first = client.get(f"{path}/observations?page=1&limit=2", headers=headers)
+        assert first.status_code == 200
+        assert [row["date"] for row in first.get_json()["observations"]] == ["2026-01-08", "2026-01-07"]
+        assert first.get_json()["pagination"]["total"] == 8
+        assert client.get(f"{path}/observations?page=0", headers=headers).status_code == 400
+        history = client.get(f"{path}/assessments", headers=headers).get_json()
+        assert history["pagination"]["total"] == 1
+        assert history["assessments"][0]["id"] == assessment["id"]
+        assert history["assessments"][0]["case_id"] == assessment["case_id"]
+        assert history["assessments"][0]["date"] == "2026-01-08"
+        org_id = client.get("/api/v1/auth/me", headers=headers).get_json()["organization_id"]
+        viewer = create_member_token(org_id, "history-viewer@example.test", "viewer")
+        assert client.get(f"{path}/observations", headers=auth_headers(viewer)).status_code == 200
+        foreign = register(client, "history-foreign")["access_token"]
+        assert client.get(f"{path}/observations", headers=auth_headers(foreign)).status_code == 404
+        assert client.get(f"{path}/assessments", headers=auth_headers(foreign)).status_code == 404
+        assert client.get(f"{path}/assessments").status_code == 401
+        contract = client.get("/api/v1/openapi.json").get_json()
+        assert "/api/v1/merchants/{merchant_id}/observations" in contract["paths"]
+        assert "/api/v1/merchants/{merchant_id}/assessments" in contract["paths"]
+
     def test_scoring_is_tenant_scoped_persistent_and_replay_safe(self, client, monkeypatch):
         token, assessment = self._create_case(client, monkeypatch, "score")
         assert assessment["risk_level"] == "HIGH"

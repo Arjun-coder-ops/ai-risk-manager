@@ -4,9 +4,9 @@ import { AssessmentEvidence } from './AssessmentEvidence';
 
 type Assessment = { id: string; merchant_id: string; date: string; status: string; risk_score: number | null; risk_level: string | null; model_version: string; policy_version: string; case_id: string | null; idempotent_replay: boolean; reason?: string | null };
 
-export function AssessmentWorkspace({ token, role, onExpired, onOpenCase }: { token: string; role: string; onExpired: () => void; onOpenCase: (id: string) => void }) {
-  const [merchantId, setMerchantId] = useState('');
-  const [date, setDate] = useState('');
+export function AssessmentWorkspace({ token, role, onExpired, onOpenCase, initialMerchant = '', initialDate = '' }: { token: string; role: string; onExpired: () => void; onOpenCase: (id: string) => void; initialMerchant?: string; initialDate?: string }) {
+  const [merchantId, setMerchantId] = useState(initialMerchant);
+  const [date, setDate] = useState(initialDate);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState<Assessment | null>(null);

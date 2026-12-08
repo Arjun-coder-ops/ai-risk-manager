@@ -817,6 +817,47 @@ def list_merchants():
     return jsonify(list_tenant_merchants(g.db, g.principal.organization_id, page=page, limit=limit))
 
 
+def _merchant_page(merchant_id: str):
+    """Resolve an internal merchant ID only inside the caller's organization."""
+    return g.db.scalar(select(Merchant).where(
+        Merchant.id == merchant_id, Merchant.organization_id == g.principal.organization_id,
+    ))
+
+
+@tenant_api.route("/merchants/<merchant_id>/observations", methods=["GET"])
+@require_auth()
+def merchant_observations(merchant_id: str):
+    merchant = _merchant_page(merchant_id)
+    if merchant is None:
+        return api_error("Merchant was not found.", 404)
+    try:
+        page, limit = pagination_parameters()
+    except ValueError as exc:
+        return api_error(str(exc), 400)
+    conditions = (MerchantDayObservation.merchant_id == merchant.id, MerchantDayObservation.organization_id == g.principal.organization_id)
+    total = int(g.db.scalar(select(func.count()).select_from(MerchantDayObservation).where(*conditions)) or 0)
+    rows = g.db.scalars(select(MerchantDayObservation).where(*conditions).order_by(MerchantDayObservation.observation_date.desc(), MerchantDayObservation.id.desc()).offset((page - 1) * limit).limit(limit)).all()
+    return jsonify({"observations": [{"merchant_id": merchant.external_id, "date": row.observation_date.isoformat(), "n_transactions": row.n_transactions, "n_failed": row.n_failed, "avg_amount": row.avg_amount, "amount_std": row.amount_std, "n_unique_users": row.n_unique_users, "n_new_users": row.n_new_users, "n_devices": row.n_devices, "distinct_regions_seen": row.distinct_regions_seen} for row in rows], "pagination": pagination_payload(page=page, limit=limit, total=total)})
+
+
+@tenant_api.route("/merchants/<merchant_id>/assessments", methods=["GET"])
+@require_auth()
+def merchant_assessments(merchant_id: str):
+    merchant = _merchant_page(merchant_id)
+    if merchant is None:
+        return api_error("Merchant was not found.", 404)
+    try:
+        page, limit = pagination_parameters()
+    except ValueError as exc:
+        return api_error(str(exc), 400)
+    conditions = (MerchantDayObservation.merchant_id == merchant.id, MerchantDayObservation.organization_id == g.principal.organization_id, RiskAssessment.organization_id == g.principal.organization_id)
+    base = select(RiskAssessment, MerchantDayObservation).join(MerchantDayObservation, MerchantDayObservation.id == RiskAssessment.merchant_day_observation_id).where(*conditions)
+    total = int(g.db.scalar(select(func.count()).select_from(RiskAssessment).join(MerchantDayObservation, MerchantDayObservation.id == RiskAssessment.merchant_day_observation_id).where(*conditions)) or 0)
+    case_id = select(InvestigationCase.id).where(InvestigationCase.risk_assessment_id == RiskAssessment.id, InvestigationCase.organization_id == g.principal.organization_id, InvestigationCase.merchant_id == merchant.id).order_by(InvestigationCase.created_at, InvestigationCase.id).limit(1).scalar_subquery()
+    rows = g.db.execute(base.add_columns(case_id).order_by(RiskAssessment.created_at.desc(), RiskAssessment.id.desc()).offset((page - 1) * limit).limit(limit)).all()
+    return jsonify({"assessments": [{"id": assessment.id, "date": observation.observation_date.isoformat(), "status": assessment.status, "risk_score": assessment.risk_score, "risk_level": assessment.risk_level, "model_version": assessment.model_version, "policy_version": assessment.policy_version, "case_id": linked_case, "created_at": assessment.created_at.isoformat()} for assessment, observation, linked_case in rows], "pagination": pagination_payload(page=page, limit=limit, total=total)})
+
+
 @tenant_api.route("/risk-assessments", methods=["POST"])
 @require_auth({"admin", "analyst"})
 def create_risk_assessment():

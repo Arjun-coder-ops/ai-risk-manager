@@ -4,3 +4,5 @@
 :root .signal-list{list-style:none;padding:0;margin:12px 0 24px}.signal-list li{border-left:2px solid #d5e4d8;padding:0 0 14px 16px;font-size:13px}.signal-list p,.assessment-evidence>p{font-size:13px;line-height:1.5;margin:7px 0}.assessment-evidence{margin-bottom:28px}
 @media(max-width:760px){.sidebar nav{flex-wrap:wrap}}
 .password-input{position:relative}.form-wrap .password-input input{padding-right:52px}.password-toggle{position:absolute;right:4px;top:4px;width:38px;height:38px;display:grid;place-items:center;border:0;background:transparent;color:#365746;border-radius:5px}.password-toggle:hover{background:#edf3ec}.password-help{font-size:12px;line-height:1.5;color:#4b6055;margin:7px 0 0}.login-help .text-button{padding:5px 2px}
+.history-section{margin-bottom:22px}.back-link{padding:8px 0;margin-bottom:22px}
+:root .state{color:#4b6055}

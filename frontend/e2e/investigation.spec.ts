@@ -39,11 +39,14 @@ test('investigates a real case, handles a stale update and enforces tenant roles
   await expect(page.getByText(/Line 3:/)).toBeVisible();
   await checkAccessibility(page);
   await page.getByRole('button', { name: 'Merchants', exact: true }).click();
-  await expect(page.getByText('M-UPLOAD')).toBeVisible();
-  await page.getByRole('button', { name: 'Risk assessment' }).focus();
+  await expect(page.getByRole('button', { name: 'View M-UPLOAD' })).toBeVisible();
+  await page.getByRole('button', { name: 'View M-UPLOAD' }).focus();
   await page.keyboard.press('Enter');
-  await page.getByLabel('Merchant ID').fill('M-UPLOAD');
-  await page.getByLabel('Observation date').fill('2026-01-01');
+  await expect(page.getByRole('heading', { name: 'Merchant-day observations' })).toBeVisible();
+  await checkAccessibility(page);
+  await page.getByRole('button', { name: 'Assess 2026-01-01' }).click();
+  await expect(page.getByLabel('Merchant ID')).toHaveValue('M-UPLOAD');
+  await expect(page.getByLabel('Observation date')).toHaveValue('2026-01-01');
   await page.getByRole('button', { name: 'Create assessment' }).click();
   await expect(page.getByRole('heading', { name: 'Assessment result' })).toBeVisible();
   await checkAccessibility(page);
@@ -86,6 +89,11 @@ test('investigates a real case, handles a stale update and enforces tenant roles
 
   const persisted = await request.get(`/api/v1/cases/${caseRecord.id}`, { headers });
   expect((await persisted.json()).status).toBe('RESOLVED');
+  await page.getByRole('button', { name: 'Merchants', exact: true }).click();
+  await page.getByRole('button', { name: 'View M-UPLOAD' }).click();
+  await expect(page.getByRole('heading', { name: 'Assessment history' })).toBeVisible();
+  await page.getByRole('button', { name: 'Open investigation' }).click();
+  await expect(page.getByText('Reviewed and resolved')).toBeVisible();
   await page.getByRole('button', { name: 'Sign out' }).click();
   await page.setViewportSize({ width: 390, height: 844 });
   await signIn(page, 'viewer@browser.test');
