@@ -15,3 +15,4 @@
 .feedback-status{font-size:.75rem;color:#8a5b00}
 .feedback-status.verified{color:#206b47}
 .feedback-form{display:grid;gap:.5rem;margin-top:1rem}
+.audit-payload{max-width:24rem;max-height:10rem;overflow:auto;margin:.5rem 0 0;white-space:pre-wrap;font:0.75rem/1.4 ui-monospace,SFMono-Regular,Consolas,monospace}

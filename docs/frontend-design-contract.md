@@ -60,6 +60,9 @@ and ECC's guidance for repeated operational workflows.
 - Assessment and case views expose human feedback independently from model
   evidence. Analysts and investigators can submit a labeled outcome with
   notes; only administrators can verify pending feedback.
+- The Audit Center reads the tenant-scoped audit API with pagination and
+  retry/empty states. It displays stored actor, action, entity, timestamp, and
+  payload data without inventing portfolio activity.
 - The account form requires password confirmation, explains the backend's
   minimum length, and offers keyboard-accessible password visibility controls.
   Registration uses the existing disabled-by-default bootstrap endpoint; a

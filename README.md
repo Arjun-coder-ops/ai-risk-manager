@@ -319,7 +319,8 @@ paginated merchant directory, merchant detail history for observations and
 assessments, merchant-day CSV uploads for administrators and analysts,
 assessment creation for stored merchant days, human feedback submission and
 administrator verification, and an investigation workspace for viewing cases,
-activity, comments, and status changes. Start the API as above, then run
+activity, comments, status changes, and tenant-scoped audit history. Start the
+API as above, then run
 `cd frontend && npm ci && npm run dev` and open the local Vite URL. Vite
 proxies `/api` to the API on port 8000. For a separately hosted API, set
 `VITE_API_BASE` at build time and configure the backend's allowed origin.
