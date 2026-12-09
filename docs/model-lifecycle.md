@@ -36,8 +36,22 @@ Endpoints:
 
 - `GET /api/v1/model-versions`
 - `POST /api/v1/model-versions`
+- `POST /api/v1/model-versions/{id}/evaluation` (record generated evidence)
 - `POST /api/v1/model-versions/{id}/stage`
 - `POST /api/v1/model-versions/{id}/rollback` (archived release + fresh production evidence)
+
+Generate the report from the frozen artifact and chronological validation split
+with:
+
+```bash
+python evaluation/promotion_report.py --output evaluation/promotion_evidence.json
+```
+
+The resulting `promotion-evidence-v1` document includes the artifact digest,
+validation PR-AUC, high-tier precision, and measured p95 inference latency.
+Administrators record that document against the matching registered release;
+stage transitions can then consume the stored evidence without manually
+retyping metrics.
 
 The source-controlled OpenAPI document is the contract for request and
 response shapes.

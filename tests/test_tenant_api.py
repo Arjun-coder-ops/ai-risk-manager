@@ -552,8 +552,21 @@ class TestModelRegistry:
         rejected = client.post(f"/api/v1/model-versions/{model['id']}/stage", headers=headers, json={"stage": "validated"})
         assert rejected.status_code == 422
         evidence = {"validation_pr_auc": 0.931, "high_precision": 0.952, "artifact_verified": True}
-        assert client.post(f"/api/v1/model-versions/{model['id']}/stage", headers=headers, json={"stage": "validated", "metrics": evidence}).status_code == 200
-        promoted = client.post(f"/api/v1/model-versions/{model['id']}/stage", headers=headers, json={"stage": "production", "metrics": {**evidence, "p95_latency_ms": 50}})
+        report = client.post(f"/api/v1/model-versions/{model['id']}/evaluation", headers=headers, json={
+            "report_version": "promotion-evidence-v1",
+            "model_version": "fraud-spike-v3",
+            "feature_schema_version": "merchant-day-eod-v3",
+            "artifact_checksum": "a" * 64,
+            "artifact_verified": True,
+            "evaluation_scope": "chronological_validation",
+            "validation_rows": 4000,
+            **evidence,
+            "p95_latency_ms": 50,
+        })
+        assert report.status_code == 200, report.get_json()
+        assert report.get_json()["evaluation_metrics"]["evaluation_scope"] == "chronological_validation"
+        assert client.post(f"/api/v1/model-versions/{model['id']}/stage", headers=headers, json={"stage": "validated"}).status_code == 200
+        promoted = client.post(f"/api/v1/model-versions/{model['id']}/stage", headers=headers, json={"stage": "production"})
         assert promoted.status_code == 200
         assert promoted.get_json()["stage"] == "production"
         assert promoted.get_json()["evaluation_metrics"]["p95_latency_ms"] == 50
@@ -589,6 +602,7 @@ class TestModelRegistry:
         contract = client.get("/api/v1/openapi.json").get_json()
         assert "/api/v1/model-versions" in contract["paths"]
         assert "/api/v1/model-versions/{model_id}/stage" in contract["paths"]
+        assert "/api/v1/model-versions/{model_id}/evaluation" in contract["paths"]
         assert "/api/v1/model-versions/{model_id}/rollback" in contract["paths"]
 
 

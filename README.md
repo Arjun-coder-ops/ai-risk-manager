@@ -417,7 +417,8 @@ carry optional artifact and feature-schema identifiers, move through controlled
 candidate/validated/production/archived stages, and write audit events.
 Validated and production transitions fail closed on recorded quality,
 artifact-integrity, and production-latency evidence. Connecting those gates to
-automated evaluation jobs, rollback execution, and drift monitoring remains
+the reproducible `evaluation/promotion_report.py` output is supported through
+the evaluation-record endpoint; rollback execution and drift monitoring remain
 separate work.
 
 The authenticated workspace includes a Model Laboratory screen for inspecting

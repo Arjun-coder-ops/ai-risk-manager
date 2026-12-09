@@ -1473,7 +1473,7 @@ def promote_model_version(model_id: str):
     if stage not in MODEL_STAGE_TRANSITIONS[model.stage]:
         return api_error(f"Cannot move a {model.stage} model to {stage}.", 409)
     try:
-        evidence = validate_promotion_evidence(stage, body.get("metrics"))
+        evidence = validate_promotion_evidence(stage, body.get("metrics") or model.evaluation_metrics)
     except PromotionGateError as exc:
         return api_error(str(exc), 422)
     if stage == "production":
@@ -1490,6 +1490,58 @@ def promote_model_version(model_id: str):
     write_audit(g.db, organization_id=g.principal.organization_id, actor_user_id=g.principal.user_id,
                 action="model_version.stage_changed", entity_type="model_version", entity_id=model.id,
                 payload={"version": model.version, "previous_stage": previous, "stage": stage, "evaluation_metrics": evidence})
+    g.db.commit()
+    return jsonify(serialize_model_version(model))
+
+
+@tenant_api.route("/model-versions/<model_id>/evaluation", methods=["POST"])
+@require_auth({"admin"})
+def record_model_evaluation(model_id: str):
+    """Record a generated promotion report against a registered release."""
+    body, error = request_object()
+    if error:
+        return error
+    model = g.db.scalar(select(ModelVersion).where(
+        ModelVersion.id == model_id,
+        ModelVersion.organization_id == g.principal.organization_id,
+    ))
+    if model is None:
+        return api_error("Model version was not found.", 404)
+    report_version = body.get("report_version")
+    report_model_version = body.get("model_version")
+    checksum = body.get("artifact_checksum")
+    schema_version = body.get("feature_schema_version")
+    validation_rows = body.get("validation_rows")
+    if report_version != "promotion-evidence-v1":
+        return api_error("report_version must be promotion-evidence-v1.", 400)
+    if report_model_version != model.version:
+        return api_error("Evaluation report model_version does not match the registered release.", 422)
+    if not isinstance(checksum, str) or not re.fullmatch(r"[0-9a-fA-F]{64}", checksum):
+        return api_error("Evaluation report artifact_checksum must be a 64-character SHA-256 hex digest.", 422)
+    if model.artifact_checksum and checksum.lower() != model.artifact_checksum:
+        return api_error("Evaluation report artifact_checksum does not match the registered release.", 422)
+    if model.feature_schema_version and schema_version != model.feature_schema_version:
+        return api_error("Evaluation report feature_schema_version does not match the registered release.", 422)
+    if body.get("evaluation_scope") != "chronological_validation":
+        return api_error("Evaluation report evaluation_scope must be chronological_validation.", 422)
+    if isinstance(validation_rows, bool) or not isinstance(validation_rows, int) or validation_rows < 1:
+        return api_error("Evaluation report validation_rows must be a positive integer.", 422)
+    try:
+        evidence = validate_promotion_evidence("production", body)
+    except PromotionGateError as exc:
+        return api_error(str(exc), 422)
+    evidence.update({
+        "report_version": report_version,
+        "model_version": report_model_version,
+        "feature_schema_version": schema_version,
+        "artifact_checksum": checksum.lower(),
+        "evaluation_scope": body["evaluation_scope"],
+        "validation_rows": validation_rows,
+    })
+    model.evaluation_metrics = evidence
+    write_audit(g.db, organization_id=g.principal.organization_id, actor_user_id=g.principal.user_id,
+                action="model_version.evaluation_recorded", entity_type="model_version", entity_id=model.id,
+                payload={"version": model.version, "evaluation_scope": evidence["evaluation_scope"], "validation_rows": evidence["validation_rows"]})
     g.db.commit()
     return jsonify(serialize_model_version(model))
 
