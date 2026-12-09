@@ -29,3 +29,14 @@ it('keeps viewers read-only', async () => {
   expect(screen.queryByRole('button', { name: 'Register candidate' })).toBeNull();
   expect(screen.getByText('Read only')).toBeTruthy();
 });
+
+it('lets viewers inspect monitoring alerts for a release', async () => {
+  const mock = vi.fn()
+    .mockResolvedValueOnce(json({ model_versions: [model], pagination: { page: 1, total: 1, total_pages: 1 } }))
+    .mockResolvedValueOnce(json({ model_version: model.version, metrics: [{ id: 'snapshot-1', model_version: model.version, metric_name: 'drift.psi', metric_value: 0.21, dimensions: {}, observed_at: '2026-12-10T00:00:00Z', status: 'critical', reason: 'drift.psi is critical', thresholds: { direction: 'max', warning: 0.1, critical: 0.2 } }], alerts: [{ id: 'snapshot-1', model_version: model.version, metric_name: 'drift.psi', metric_value: 0.21, dimensions: {}, observed_at: '2026-12-10T00:00:00Z', status: 'critical', reason: 'drift.psi is critical', thresholds: { direction: 'max', warning: 0.1, critical: 0.2 } }] }));
+  vi.stubGlobal('fetch', mock);
+  render(<ModelLab token="token" role="viewer" onExpired={() => {}} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'View monitoring' }));
+  expect(await screen.findByText('1 active alert')).toBeTruthy();
+  expect(screen.getByText('drift.psi: critical')).toBeTruthy();
+});
