@@ -39,6 +39,8 @@ Endpoints:
 - `POST /api/v1/model-versions/{id}/evaluation` (record generated evidence)
 - `POST /api/v1/model-versions/{id}/stage`
 - `POST /api/v1/model-versions/{id}/rollback` (archived release + fresh production evidence)
+- `POST /api/v1/model-versions/{id}/monitoring` (record drift/quality snapshot)
+- `GET /api/v1/model-versions/{id}/monitoring` and `/monitoring/summary`
 
 Generate the report from the frozen artifact and chronological validation split
 with:
@@ -58,7 +60,7 @@ response shapes.
 
 ## Current boundary
 
-The API now records and checks promotion evidence and provides a controlled,
-audited rollback intent. It does not execute training, measure latency, or
-switch a live artifact automatically. Remaining MLOps work is reproducible
-evaluation job integration and drift/quality snapshots.
+The API now records and checks promotion evidence, provides a controlled,
+audited rollback intent, and stores tenant-scoped drift/quality observations.
+It does not execute training or switch a live artifact automatically. Remaining
+MLOps work is alerting/retention policy and production dashboard integration.

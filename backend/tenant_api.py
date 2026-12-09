@@ -11,6 +11,7 @@ from datetime import date, datetime, timedelta, timezone
 import hashlib
 from io import StringIO
 import json
+import math
 import os
 import re
 
@@ -31,6 +32,7 @@ from backend.models import (
     Membership,
     Merchant,
     MerchantDayObservation,
+    MonitoringSnapshot,
     ModelVersion,
     RiskAssessment,
     TransactionRecord,
@@ -285,6 +287,17 @@ def serialize_model_version(model: ModelVersion) -> dict:
         "stage": model.stage,
         "evaluation_metrics": model.evaluation_metrics,
         "created_at": model.created_at.isoformat(),
+    }
+
+
+def serialize_monitoring_snapshot(snapshot: MonitoringSnapshot) -> dict:
+    return {
+        "id": snapshot.id,
+        "model_version": snapshot.model_version,
+        "metric_name": snapshot.metric_name,
+        "metric_value": snapshot.metric_value,
+        "dimensions": snapshot.dimensions,
+        "observed_at": snapshot.observed_at.isoformat(),
     }
 
 
@@ -1415,6 +1428,104 @@ def list_model_versions():
         "model_versions": [serialize_model_version(item) for item in records],
         "pagination": pagination_payload(page=page, limit=limit, total=total),
     })
+
+
+def _model_for_monitoring(model_id: str):
+    return g.db.scalar(select(ModelVersion).where(
+        ModelVersion.id == model_id,
+        ModelVersion.organization_id == g.principal.organization_id,
+    ))
+
+
+@tenant_api.route("/model-versions/<model_id>/monitoring", methods=["GET"])
+@require_auth()
+def list_model_monitoring(model_id: str):
+    """List tenant-scoped drift and quality snapshots for a model release."""
+    model = _model_for_monitoring(model_id)
+    if model is None:
+        return api_error("Model version was not found.", 404)
+    try:
+        page, limit = pagination_parameters()
+    except ValueError as exc:
+        return api_error(str(exc), 400)
+    query = select(MonitoringSnapshot).where(
+        MonitoringSnapshot.organization_id == g.principal.organization_id,
+        MonitoringSnapshot.model_version == model.version,
+    )
+    total = g.db.scalar(select(func.count()).select_from(query.subquery())) or 0
+    snapshots = g.db.scalars(
+        query.order_by(MonitoringSnapshot.observed_at.desc(), MonitoringSnapshot.id.desc())
+        .offset((page - 1) * limit).limit(limit)
+    ).all()
+    return jsonify({
+        "model_version": model.version,
+        "snapshots": [serialize_monitoring_snapshot(item) for item in snapshots],
+        "pagination": pagination_payload(page=page, limit=limit, total=total),
+    })
+
+
+@tenant_api.route("/model-versions/<model_id>/monitoring/summary", methods=["GET"])
+@require_auth()
+def summarize_model_monitoring(model_id: str):
+    """Return the newest observation for each monitored metric."""
+    model = _model_for_monitoring(model_id)
+    if model is None:
+        return api_error("Model version was not found.", 404)
+    snapshots = g.db.scalars(select(MonitoringSnapshot).where(
+        MonitoringSnapshot.organization_id == g.principal.organization_id,
+        MonitoringSnapshot.model_version == model.version,
+    ).order_by(MonitoringSnapshot.observed_at.desc(), MonitoringSnapshot.id.desc())).all()
+    latest: dict[str, dict] = {}
+    for snapshot in snapshots:
+        latest.setdefault(snapshot.metric_name, serialize_monitoring_snapshot(snapshot))
+    return jsonify({"model_version": model.version, "metrics": [latest[name] for name in sorted(latest)]})
+
+
+@tenant_api.route("/model-versions/<model_id>/monitoring", methods=["POST"])
+@require_auth({"admin"})
+def record_model_monitoring(model_id: str):
+    """Record one immutable drift or quality observation for a model release."""
+    body, error = request_object()
+    if error:
+        return error
+    model = _model_for_monitoring(model_id)
+    if model is None:
+        return api_error("Model version was not found.", 404)
+    metric_name = body.get("metric_name")
+    metric_value = body.get("metric_value")
+    dimensions = body.get("dimensions", {})
+    observed_at_value = body.get("observed_at")
+    if not isinstance(metric_name, str) or not re.fullmatch(r"[a-z][a-z0-9_.-]{0,127}", metric_name):
+        return api_error("metric_name must use lowercase letters, numbers, dots, dashes, or underscores.", 400)
+    if isinstance(metric_value, bool) or not isinstance(metric_value, (int, float)) or not math.isfinite(float(metric_value)):
+        return api_error("metric_value must be a finite number.", 400)
+    if not isinstance(dimensions, dict) or len(dimensions) > 32:
+        return api_error("dimensions must be an object with at most 32 keys.", 400)
+    observed_at = datetime.now(timezone.utc)
+    if observed_at_value is not None:
+        if not isinstance(observed_at_value, str):
+            return api_error("observed_at must be an ISO-8601 timestamp.", 400)
+        try:
+            observed_at = datetime.fromisoformat(observed_at_value.replace("Z", "+00:00"))
+        except ValueError:
+            return api_error("observed_at must be an ISO-8601 timestamp.", 400)
+        if observed_at.tzinfo is None:
+            return api_error("observed_at must include a timezone.", 400)
+        observed_at = observed_at.astimezone(timezone.utc)
+    snapshot = MonitoringSnapshot(
+        organization_id=g.principal.organization_id,
+        model_version=model.version,
+        metric_name=metric_name,
+        metric_value=float(metric_value),
+        dimensions=dimensions,
+        observed_at=observed_at,
+    )
+    g.db.add(snapshot)
+    write_audit(g.db, organization_id=g.principal.organization_id, actor_user_id=g.principal.user_id,
+                action="model_monitoring.snapshot_recorded", entity_type="model_version", entity_id=model.id,
+                payload={"version": model.version, "metric_name": metric_name, "metric_value": float(metric_value), "dimensions": dimensions})
+    g.db.commit()
+    return jsonify(serialize_monitoring_snapshot(snapshot)), 201
 
 
 @tenant_api.route("/model-versions", methods=["POST"])

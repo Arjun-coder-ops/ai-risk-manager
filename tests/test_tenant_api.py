@@ -588,6 +588,28 @@ class TestModelRegistry:
         assert rollback.get_json()["stage"] == "production"
         after_rollback = client.get("/api/v1/model-versions", headers=headers).get_json()["model_versions"]
         assert {item["version"]: item["stage"] for item in after_rollback} == {"fraud-spike-v3": "production", "fraud-spike-v4": "archived"}
+        invalid_metric = client.post(
+            f"/api/v1/model-versions/{model['id']}/monitoring",
+            headers=headers,
+            json={"metric_name": "Drift.PSI", "metric_value": 0.12},
+        )
+        assert invalid_metric.status_code == 400
+        snapshot = client.post(
+            f"/api/v1/model-versions/{model['id']}/monitoring",
+            headers=headers,
+            json={"metric_name": "drift.psi", "metric_value": 0.12, "dimensions": {"window": "7d"}, "observed_at": "2026-12-09T10:00:00Z"},
+        )
+        assert snapshot.status_code == 201, snapshot.get_json()
+        quality = client.post(
+            f"/api/v1/model-versions/{model['id']}/monitoring",
+            headers=headers,
+            json={"metric_name": "quality.high_precision", "metric_value": 0.952, "dimensions": {"window": "7d"}, "observed_at": "2026-12-09T10:05:00Z"},
+        )
+        assert quality.status_code == 201
+        monitoring = client.get(f"/api/v1/model-versions/{model['id']}/monitoring", headers=auth_headers(viewer_token)).get_json()
+        assert [item["metric_name"] for item in monitoring["snapshots"]] == ["quality.high_precision", "drift.psi"]
+        summary = client.get(f"/api/v1/model-versions/{model['id']}/monitoring/summary", headers=auth_headers(viewer_token)).get_json()
+        assert {item["metric_name"] for item in summary["metrics"]} == {"drift.psi", "quality.high_precision"}
         invalid_rollback = client.post(
             f"/api/v1/model-versions/{model['id']}/rollback",
             headers=headers,
@@ -599,11 +621,14 @@ class TestModelRegistry:
         assert any(event["action"] == "model_version.registered" for event in audit)
         assert any(event["action"] == "model_version.stage_changed" for event in audit)
         assert any(event["action"] == "model_version.rolled_back" for event in audit)
+        assert any(event["action"] == "model_monitoring.snapshot_recorded" for event in audit)
         contract = client.get("/api/v1/openapi.json").get_json()
         assert "/api/v1/model-versions" in contract["paths"]
         assert "/api/v1/model-versions/{model_id}/stage" in contract["paths"]
         assert "/api/v1/model-versions/{model_id}/evaluation" in contract["paths"]
         assert "/api/v1/model-versions/{model_id}/rollback" in contract["paths"]
+        assert "/api/v1/model-versions/{model_id}/monitoring" in contract["paths"]
+        assert "/api/v1/model-versions/{model_id}/monitoring/summary" in contract["paths"]
 
 
 class TestTenantRiskAssessmentAndCases:
