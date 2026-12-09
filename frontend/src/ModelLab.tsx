@@ -5,6 +5,7 @@ type ModelVersion = { id: string; version: string; artifact_checksum: string | n
 type ModelPage = { model_versions: ModelVersion[]; pagination: { page: number; total: number; total_pages: number } };
 type MonitoringMetric = { id: string; model_version: string; metric_name: string; metric_value: number; dimensions: Record<string, unknown>; observed_at: string; status: 'ok' | 'warning' | 'critical' | 'unconfigured'; reason: string; thresholds: { direction: string; warning: number; critical: number } | null };
 type MonitoringSummary = { model_version: string; metrics: MonitoringMetric[]; alerts: MonitoringMetric[] };
+type NotificationSummary = { counts: { pending: number; delivered: number; failed: number }; latest_failure: { last_error: string | null } | null; latest_delivery_at: string | null };
 const transitions: Record<ModelVersion['stage'], ModelVersion['stage'][]> = { candidate: ['validated', 'archived'], validated: ['production', 'archived'], production: ['archived'], archived: [] };
 const date = (value: string) => { const parsed = new Date(value); return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString(); };
 
@@ -22,7 +23,7 @@ export function ModelLab({ token, role, onExpired }: { token: string; role: stri
   const [artifactVerified, setArtifactVerified] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
-  const [monitoring, setMonitoring] = useState<{ model: ModelVersion; summary: MonitoringSummary } | null>(null);
+  const [monitoring, setMonitoring] = useState<{ model: ModelVersion; summary: MonitoringSummary; notifications: NotificationSummary } | null>(null);
   const [monitoringBusy, setMonitoringBusy] = useState(false);
   const [monitoringError, setMonitoringError] = useState('');
 
@@ -81,8 +82,12 @@ export function ModelLab({ token, role, onExpired }: { token: string; role: stri
     if (monitoringBusy) return;
     setMonitoringBusy(true); setMonitoringError('');
     try {
-      const summary = await api<MonitoringSummary>(`/api/v1/model-versions/${encodeURIComponent(model.id)}/monitoring/summary`, { headers: { Authorization: `Bearer ${token}` } });
-      setMonitoring({ model, summary });
+      const headers = { Authorization: `Bearer ${token}` };
+      const [summary, notifications] = await Promise.all([
+        api<MonitoringSummary>(`/api/v1/model-versions/${encodeURIComponent(model.id)}/monitoring/summary`, { headers }),
+        api<NotificationSummary>('/api/v1/monitoring-notifications/summary', { headers }),
+      ]);
+      setMonitoring({ model, summary, notifications });
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) { onExpired(); return; }
       setMonitoringError(err instanceof Error ? err.message : 'Monitoring summary could not be loaded.');
@@ -99,7 +104,7 @@ export function ModelLab({ token, role, onExpired }: { token: string; role: stri
       {data && data.model_versions.length > 0 && <div className="table-wrap"><table><thead><tr><th scope="col">Release</th><th scope="col">Stage</th><th scope="col">Feature schema</th><th scope="col">Artifact checksum</th><th scope="col">Created</th><th scope="col">Action</th></tr></thead><tbody>{data.model_versions.map(model => <tr key={model.id}><td><strong>{model.version}</strong></td><td><span className={`model-stage stage-${model.stage}`}>{model.stage}</span></td><td className="mono">{model.feature_schema_version || 'Not recorded'}</td><td className="mono checksum">{model.artifact_checksum || 'Not recorded'}</td><td className="muted">{date(model.created_at)}</td><td><div className="stage-actions"><button className="secondary" type="button" disabled={monitoringBusy} onClick={() => viewMonitoring(model)}>View monitoring</button>{role === 'admin' && (transitions[model.stage].length > 0 || model.stage === 'archived') ? <>{transitions[model.stage].map(stage => <button key={stage} className="secondary" type="button" disabled={busy} onClick={() => move(model, stage)}>{stage}</button>)}{model.stage === 'archived' && <button className="secondary" type="button" disabled={busy} onClick={() => rollback(model)}>rollback</button>}</> : <span className="muted">Read only</span>}</div></td></tr>)}</tbody></table></div>}
     </section>
     {monitoringError && <div className="state" role="alert"><strong>Monitoring unavailable</strong><p>{monitoringError}</p></div>}
-    {monitoring && <section className="directory monitoring-panel" aria-labelledby="monitoring-title"><div className="section-head"><div><p className="eyebrow">MONITORING</p><h2 id="monitoring-title">{monitoring.model.version} health</h2><p className="muted">Latest tenant-scoped drift and quality observations</p></div><button className="secondary" type="button" onClick={() => setMonitoring(null)}>Close</button></div>{monitoring.summary.alerts.length > 0 && <div className="monitoring-alert" role="alert"><strong>{monitoring.summary.alerts.length} active alert{monitoring.summary.alerts.length === 1 ? '' : 's'}</strong><span>{monitoring.summary.alerts.map(alert => `${alert.metric_name}: ${alert.status}`).join(' · ')}</span></div>}{monitoring.summary.alerts.length === 0 && <p className="monitoring-ok" role="status">All configured metrics are within policy.</p>}<div className="monitoring-grid">{monitoring.summary.metrics.map(metric => <article className="monitoring-card" key={metric.metric_name}><div><span className="mono">{metric.metric_name}</span><span className={`monitoring-status status-${metric.status}`}>{metric.status}</span></div><strong>{metric.metric_value}</strong><p>{metric.reason}</p><small>Observed {date(metric.observed_at)}</small></article>)}</div></section>}
+    {monitoring && <section className="directory monitoring-panel" aria-labelledby="monitoring-title"><div className="section-head"><div><p className="eyebrow">MONITORING</p><h2 id="monitoring-title">{monitoring.model.version} health</h2><p className="muted">Latest tenant-scoped drift and quality observations</p></div><button className="secondary" type="button" onClick={() => setMonitoring(null)}>Close</button></div>{monitoring.summary.alerts.length > 0 && <div className="monitoring-alert" role="alert"><strong>{monitoring.summary.alerts.length} active alert{monitoring.summary.alerts.length === 1 ? '' : 's'}</strong><span>{monitoring.summary.alerts.map(alert => `${alert.metric_name}: ${alert.status}`).join(' · ')}</span></div>}{monitoring.summary.alerts.length === 0 && <p className="monitoring-ok" role="status">All configured metrics are within policy.</p>}<div className="monitoring-grid">{monitoring.summary.metrics.map(metric => <article className="monitoring-card" key={metric.metric_name}><div><span className="mono">{metric.metric_name}</span><span className={`monitoring-status status-${metric.status}`}>{metric.status}</span></div><strong>{metric.metric_value}</strong><p>{metric.reason}</p><small>Observed {date(metric.observed_at)}</small></article>)}</div><div className="monitoring-delivery" aria-label="Notification delivery"><div><h3>Notification delivery</h3><p className="muted">Durable outbox status for this workspace</p></div><div className="delivery-counts"><span><strong>{monitoring.notifications.counts.pending}</strong> pending</span><span><strong>{monitoring.notifications.counts.delivered}</strong> delivered</span><span className={monitoring.notifications.counts.failed > 0 ? 'delivery-failed' : ''}><strong>{monitoring.notifications.counts.failed}</strong> failed</span></div>{monitoring.notifications.latest_failure?.last_error && <p className="delivery-error" role="status">Latest delivery error: {monitoring.notifications.latest_failure.last_error}</p>}</div></section>}
     <p className="disclosure">Promotion records intent and lineage; monitoring reflects recorded observations and does not switch a live artifact.</p>
   </main>;
 }
