@@ -33,6 +33,7 @@ from backend.models import (
     Merchant,
     MerchantDayObservation,
     MonitoringSnapshot,
+    MonitoringNotification,
     ModelVersion,
     RiskAssessment,
     TransactionRecord,
@@ -53,7 +54,7 @@ from backend.tenant_members import (
     revoke_membership as revoke_tenant_membership,
 )
 from backend.model_lifecycle import PromotionGateError, validate_promotion_evidence
-from backend.monitoring import summarize_metrics
+from backend.monitoring import assess_metric, summarize_metrics
 from model.validation import (
     ObservationValidationError,
     REQUIRED_INPUT_FIELDS,
@@ -299,6 +300,22 @@ def serialize_monitoring_snapshot(snapshot: MonitoringSnapshot) -> dict:
         "metric_value": snapshot.metric_value,
         "dimensions": snapshot.dimensions,
         "observed_at": snapshot.observed_at.isoformat(),
+    }
+
+
+def serialize_monitoring_notification(notification: MonitoringNotification) -> dict:
+    return {
+        "id": notification.id,
+        "model_version": notification.model_version,
+        "metric_name": notification.metric_name,
+        "severity": notification.severity,
+        "status": notification.status,
+        "payload": notification.payload,
+        "attempt_count": notification.attempt_count,
+        "last_attempt_at": notification.last_attempt_at.isoformat() if notification.last_attempt_at else None,
+        "delivered_at": notification.delivered_at.isoformat() if notification.delivered_at else None,
+        "last_error": notification.last_error,
+        "created_at": notification.created_at.isoformat(),
     }
 
 
@@ -1563,11 +1580,47 @@ def record_model_monitoring(model_id: str):
         observed_at=observed_at,
     )
     g.db.add(snapshot)
+    assessment = assess_metric(metric_name, float(metric_value))
+    if assessment["status"] in {"warning", "critical"}:
+        g.db.add(MonitoringNotification(
+            organization_id=g.principal.organization_id,
+            model_version=model.version,
+            metric_name=metric_name,
+            severity=assessment["status"],
+            payload={
+                "metric_value": float(metric_value),
+                "dimensions": dimensions,
+                "reason": assessment["reason"],
+                "observed_at": observed_at.isoformat(),
+            },
+        ))
     write_audit(g.db, organization_id=g.principal.organization_id, actor_user_id=g.principal.user_id,
                 action="model_monitoring.snapshot_recorded", entity_type="model_version", entity_id=model.id,
                 payload={"version": model.version, "metric_name": metric_name, "metric_value": float(metric_value), "dimensions": dimensions})
     g.db.commit()
     return jsonify(serialize_monitoring_snapshot(snapshot)), 201
+
+
+@tenant_api.route("/monitoring-notifications", methods=["GET"])
+@require_auth()
+def list_monitoring_notifications():
+    """List tenant-scoped monitoring notifications and delivery state."""
+    try:
+        page, limit = pagination_parameters()
+    except ValueError as exc:
+        return api_error(str(exc), 400)
+    query = select(MonitoringNotification).where(
+        MonitoringNotification.organization_id == g.principal.organization_id,
+    )
+    total = g.db.scalar(select(func.count()).select_from(query.subquery())) or 0
+    notifications = g.db.scalars(
+        query.order_by(MonitoringNotification.created_at.desc(), MonitoringNotification.id.desc())
+        .offset((page - 1) * limit).limit(limit)
+    ).all()
+    return jsonify({
+        "notifications": [serialize_monitoring_notification(item) for item in notifications],
+        "pagination": pagination_payload(page=page, limit=limit, total=total),
+    })
 
 
 @tenant_api.route("/model-versions", methods=["POST"])

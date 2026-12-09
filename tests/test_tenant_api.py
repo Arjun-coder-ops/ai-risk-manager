@@ -613,6 +613,10 @@ class TestModelRegistry:
         statuses = {item["metric_name"]: item["status"] for item in summary["metrics"]}
         assert statuses == {"drift.psi": "warning", "quality.high_precision": "ok"}
         assert [item["metric_name"] for item in summary["alerts"]] == ["drift.psi"]
+        notifications = client.get("/api/v1/monitoring-notifications", headers=auth_headers(viewer_token)).get_json()
+        assert len(notifications["notifications"]) == 1
+        assert notifications["notifications"][0]["severity"] == "warning"
+        assert notifications["notifications"][0]["status"] == "PENDING"
         preview = client.post(
             f"/api/v1/model-versions/{model['id']}/monitoring/retention",
             headers=headers,
@@ -652,6 +656,7 @@ class TestModelRegistry:
         assert "/api/v1/model-versions/{model_id}/monitoring" in contract["paths"]
         assert "/api/v1/model-versions/{model_id}/monitoring/summary" in contract["paths"]
         assert "/api/v1/model-versions/{model_id}/monitoring/retention" in contract["paths"]
+        assert "/api/v1/monitoring-notifications" in contract["paths"]
 
 
 class TestTenantRiskAssessmentAndCases:

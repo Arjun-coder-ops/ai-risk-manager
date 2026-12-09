@@ -281,3 +281,23 @@ class MonitoringSnapshot(Base):
     metric_value: Mapped[float] = mapped_column(nullable=False)
     dimensions: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
     observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class MonitoringNotification(Base):
+    """Durable outbox record for warning and critical monitoring alerts."""
+
+    __tablename__ = "monitoring_notifications"
+    __table_args__ = (CheckConstraint("status IN ('PENDING', 'DELIVERED', 'FAILED')", name="ck_monitoring_notification_status"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    organization_id: Mapped[str] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True)
+    model_version: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    metric_name: Mapped[str] = mapped_column(String(128), nullable=False)
+    severity: Mapped[str] = mapped_column(String(16), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), default="PENDING", nullable=False, index=True)
+    payload: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    attempt_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    last_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_error: Mapped[str | None] = mapped_column(String(512))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)

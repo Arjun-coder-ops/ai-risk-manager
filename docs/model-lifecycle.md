@@ -42,6 +42,7 @@ Endpoints:
 - `POST /api/v1/model-versions/{id}/monitoring` (record drift/quality snapshot)
 - `GET /api/v1/model-versions/{id}/monitoring` and `/monitoring/summary`
 - `POST /api/v1/model-versions/{id}/monitoring/retention` (dry-run by default; explicit execution required)
+- `GET /api/v1/monitoring-notifications` (tenant-scoped outbox state)
 
 The monitoring summary classifies configured metrics as `ok`, `warning`, or
 `critical`. Current policies flag PSI drift at `0.10`/`0.20` and quality
@@ -74,3 +75,9 @@ automatically. Retention is tenant-scoped and safe by default: requests return
 a match count unless `execute: true` is explicitly supplied, and executed
 deletions are audited. Remaining MLOps work is notification delivery and
 production dashboard integration.
+
+Warning and critical snapshots enqueue a durable notification outbox record.
+`backend.monitoring_notifications` delivers pending records to the optional
+`MONITORING_ALERT_WEBHOOK_URL` with bounded retries; Compose runs it as a
+separate worker. If the URL is unset, alerts remain pending rather than being
+silently discarded.

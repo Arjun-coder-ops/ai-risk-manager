@@ -22,7 +22,8 @@ verified. The current evaluation data is synthetic.
 - Tenant-scoped model release registry with checksum/schema metadata, controlled
   promotion stages, single-production enforcement, reproducible evidence
   reports, evidence gates, audit events, drift/quality snapshots, deterministic
-  alert classification, and audited retention previews/execution.
+  alert classification, audited retention previews/execution, and a durable
+  webhook notification outbox with retry tracking.
 - GitHub Actions checks for API regressions, selected data-integrity and
   evaluation boundaries, and PostgreSQL membership concurrency. This does not
   run the entire test suite, build a container, or establish production scale.
@@ -36,8 +37,8 @@ verified. The current evaluation data is synthetic.
 2. **Backend workflow:** continue moving remaining ingestion, assessment,
    case, and feedback routes to FastAPI with contract and isolation tests.
    Preserve the functional compatibility surface until replacements are tested.
-3. **ML lifecycle:** add notification delivery and dashboard integration around
-   the reproducible promotion reports and rollback path. Record real
+3. **ML lifecycle:** add provider-specific notification templates and delivery
+   observability around the provider-neutral webhook outbox. Record real
    operational measurements rather than inventing them.
 4. **Product frontend:** continue using ECC's local frontend design guidance
    for the requested information architecture and screens; implement
