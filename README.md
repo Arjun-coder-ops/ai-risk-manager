@@ -418,6 +418,10 @@ candidate/validated/production/archived stages, and write audit events. This is
 the traceability boundary; automated evaluation gates, rollback execution, and
 drift monitoring remain explicitly separate work.
 
+The authenticated workspace includes a Model Laboratory screen for inspecting
+that registry. Administrators can register candidates and request controlled
+stage transitions; viewers and investigators receive read-only lineage.
+
 ## Limitations
 
 - Data is synthetic; real-world merchant behaviour is messier and this

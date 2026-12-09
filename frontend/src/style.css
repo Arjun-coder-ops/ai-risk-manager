@@ -16,3 +16,9 @@
 .feedback-status.verified{color:#206b47}
 .feedback-form{display:grid;gap:.5rem;margin-top:1rem}
 .audit-payload{max-width:24rem;max-height:10rem;overflow:auto;margin:.5rem 0 0;white-space:pre-wrap;font:0.75rem/1.4 ui-monospace,SFMono-Regular,Consolas,monospace}
+.model-register{display:grid;gap:.5rem;max-width:36rem;margin-bottom:1.5rem;padding:1rem;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+.model-register h2{margin:0}
+.model-stage{display:inline-flex;padding:.2rem .45rem;border-radius:999px;font-size:.75rem;text-transform:capitalize}
+.stage-candidate{background:#f5ecd5;color:#7b5b14}.stage-validated{background:#e4efe8;color:#246541}.stage-production{background:#dce9f5;color:#1f527e}.stage-archived{background:#ececec;color:#59615e}
+.stage-actions{display:flex;gap:.35rem;flex-wrap:wrap}
+.checksum{max-width:14rem;overflow-wrap:anywhere}

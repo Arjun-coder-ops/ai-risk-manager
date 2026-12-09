@@ -63,6 +63,10 @@ and ECC's guidance for repeated operational workflows.
 - The Audit Center reads the tenant-scoped audit API with pagination and
   retry/empty states. It displays stored actor, action, entity, timestamp, and
   payload data without inventing portfolio activity.
+- The Model Laboratory reads the release registry. Administrators can register
+  candidates and promote controlled stages; other roles see lineage without
+  mutation controls. The UI labels promotion as intent and does not claim
+  evaluation gates or live artifact switching occurred.
 - The account form requires password confirmation, explains the backend's
   minimum length, and offers keyboard-accessible password visibility controls.
   Registration uses the existing disabled-by-default bootstrap endpoint; a
