@@ -9,8 +9,9 @@ to make release identity, artifact integrity, and promotion state explicit.
 
 `ModelVersion` records are organization-scoped and contain the release version,
 an optional SHA-256 artifact checksum, the feature-schema version, the
-lifecycle stage, and the creation timestamp. Administrators register releases
-as `candidate`; registration does not change the model loaded by serving.
+lifecycle stage, promotion evidence, and the creation timestamp. Administrators
+register releases as `candidate`; registration does not change the model loaded
+by serving.
 
 ## Controlled promotion
 
@@ -20,8 +21,15 @@ candidate -------------------------> archived
 validated -------------------------> archived
 ```
 
-Only administrators can promote a release. Promoting a release to
-`production` archives the previous production release in the same
+Only administrators can promote a release. Promotion is fail-closed and stores
+the evidence with the release:
+
+- `validated` requires `validation_pr_auc >= 0.90`, `high_precision >= 0.95`,
+  and `artifact_verified: true`.
+- `production` requires the same checks plus `p95_latency_ms <= 100`.
+
+These are acceptance thresholds, not claims about live performance. Promoting a
+release to `production` archives the previous production release in the same
 organization. Every registration and stage change writes a tenant audit event.
 
 Endpoints:
@@ -35,8 +43,7 @@ response shapes.
 
 ## Current boundary
 
-This registry is not yet a complete automated promotion gate. It does not
-execute training, compare evaluation reports, measure serving latency, or
-switch a live artifact automatically. The next MLOps milestone should attach
-reproducible evaluation and monitoring evidence to a candidate before an
-administrator promotes it, then add rollback and drift/quality snapshots.
+The API now records and checks promotion evidence, but it does not execute
+training, measure latency, or switch a live artifact automatically. Remaining
+MLOps work is reproducible evaluation job integration, rollback, and drift/
+quality snapshots.

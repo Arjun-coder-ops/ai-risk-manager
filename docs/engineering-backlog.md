@@ -20,8 +20,9 @@ verified. The current evaluation data is synthetic.
 - Model SHA-256 verification before serving and frozen-model evaluation. A
   trusted digest is not a model signature or a full release registry.
 - Tenant-scoped model release registry with checksum/schema metadata, controlled
-  promotion stages, single-production enforcement, and audit events. Automated
-  evaluation gates, rollback execution, and drift/quality snapshots remain.
+  promotion stages, single-production enforcement, evidence gates, and audit
+  events. Automated evaluation-job integration, rollback execution, and
+  drift/quality snapshots remain.
 - GitHub Actions checks for API regressions, selected data-integrity and
   evaluation boundaries, and PostgreSQL membership concurrency. This does not
   run the entire test suite, build a container, or establish production scale.
@@ -35,9 +36,10 @@ verified. The current evaluation data is synthetic.
 2. **Backend workflow:** continue moving remaining ingestion, assessment,
    case, and feedback routes to FastAPI with contract and isolation tests.
    Preserve the functional compatibility surface until replacements are tested.
-3. **ML lifecycle:** attach reproducible evaluation and latency gates to the
-   release registry, then add controlled rollback and observed drift/quality
-   monitoring. Record real operational measurements rather than inventing them.
+3. **ML lifecycle:** connect the release registry's promotion evidence gates
+   to reproducible evaluation jobs, then add controlled rollback and observed
+   drift/quality monitoring. Record real operational measurements rather than
+   inventing them.
 4. **Product frontend:** continue using ECC's local frontend design guidance
    for the requested information architecture and screens; implement
    accessible, responsive frontend workflows against real APIs or explicitly

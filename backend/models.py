@@ -177,6 +177,7 @@ class ModelVersion(Base):
     artifact_checksum: Mapped[str | None] = mapped_column(String(64))
     feature_schema_version: Mapped[str | None] = mapped_column(String(64))
     stage: Mapped[str] = mapped_column(String(24), default="candidate", nullable=False)
+    evaluation_metrics: Mapped[dict | None] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
 

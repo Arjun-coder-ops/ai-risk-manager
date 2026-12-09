@@ -50,6 +50,7 @@ from backend.tenant_members import (
     list_members as list_tenant_members,
     revoke_membership as revoke_tenant_membership,
 )
+from backend.model_lifecycle import PromotionGateError, validate_promotion_evidence
 from model.validation import (
     ObservationValidationError,
     REQUIRED_INPUT_FIELDS,
@@ -282,6 +283,7 @@ def serialize_model_version(model: ModelVersion) -> dict:
         "artifact_checksum": model.artifact_checksum,
         "feature_schema_version": model.feature_schema_version,
         "stage": model.stage,
+        "evaluation_metrics": model.evaluation_metrics,
         "created_at": model.created_at.isoformat(),
     }
 
@@ -1470,6 +1472,10 @@ def promote_model_version(model_id: str):
         return jsonify(serialize_model_version(model))
     if stage not in MODEL_STAGE_TRANSITIONS[model.stage]:
         return api_error(f"Cannot move a {model.stage} model to {stage}.", 409)
+    try:
+        evidence = validate_promotion_evidence(stage, body.get("metrics"))
+    except PromotionGateError as exc:
+        return api_error(str(exc), 422)
     if stage == "production":
         for active in g.db.scalars(select(ModelVersion).where(
             ModelVersion.organization_id == g.principal.organization_id,
@@ -1479,8 +1485,10 @@ def promote_model_version(model_id: str):
             active.stage = "archived"
     previous = model.stage
     model.stage = stage
+    if stage in {"validated", "production"}:
+        model.evaluation_metrics = evidence
     write_audit(g.db, organization_id=g.principal.organization_id, actor_user_id=g.principal.user_id,
                 action="model_version.stage_changed", entity_type="model_version", entity_id=model.id,
-                payload={"version": model.version, "previous_stage": previous, "stage": stage})
+                payload={"version": model.version, "previous_stage": previous, "stage": stage, "evaluation_metrics": evidence})
     g.db.commit()
     return jsonify(serialize_model_version(model))

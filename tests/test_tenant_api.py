@@ -544,20 +544,25 @@ class TestModelRegistry:
         assert first.status_code == 201, first.get_json()
         model = first.get_json()
         assert model["stage"] == "candidate"
+        assert model["evaluation_metrics"] is None
         viewer_token = create_member_token(admin["organization"]["id"], "model-viewer@example.test", "viewer")
         listing = client.get("/api/v1/model-versions", headers=auth_headers(viewer_token)).get_json()
         assert [item["version"] for item in listing["model_versions"]] == ["fraud-spike-v3"]
 
-        assert client.post(f"/api/v1/model-versions/{model['id']}/stage", headers=headers, json={"stage": "validated"}).status_code == 200
-        promoted = client.post(f"/api/v1/model-versions/{model['id']}/stage", headers=headers, json={"stage": "production"})
+        rejected = client.post(f"/api/v1/model-versions/{model['id']}/stage", headers=headers, json={"stage": "validated"})
+        assert rejected.status_code == 422
+        evidence = {"validation_pr_auc": 0.931, "high_precision": 0.952, "artifact_verified": True}
+        assert client.post(f"/api/v1/model-versions/{model['id']}/stage", headers=headers, json={"stage": "validated", "metrics": evidence}).status_code == 200
+        promoted = client.post(f"/api/v1/model-versions/{model['id']}/stage", headers=headers, json={"stage": "production", "metrics": {**evidence, "p95_latency_ms": 50}})
         assert promoted.status_code == 200
         assert promoted.get_json()["stage"] == "production"
+        assert promoted.get_json()["evaluation_metrics"]["p95_latency_ms"] == 50
         backward = client.post(f"/api/v1/model-versions/{model['id']}/stage", headers=headers, json={"stage": "candidate"})
         assert backward.status_code == 409
 
         second = client.post("/api/v1/model-versions", headers=headers, json={"version": "fraud-spike-v4"}).get_json()
-        assert client.post(f"/api/v1/model-versions/{second['id']}/stage", headers=headers, json={"stage": "validated"}).status_code == 200
-        assert client.post(f"/api/v1/model-versions/{second['id']}/stage", headers=headers, json={"stage": "production"}).status_code == 200
+        assert client.post(f"/api/v1/model-versions/{second['id']}/stage", headers=headers, json={"stage": "validated", "metrics": evidence}).status_code == 200
+        assert client.post(f"/api/v1/model-versions/{second['id']}/stage", headers=headers, json={"stage": "production", "metrics": {**evidence, "p95_latency_ms": 50}}).status_code == 200
         refreshed = client.get("/api/v1/model-versions", headers=headers).get_json()["model_versions"]
         stages = {item["version"]: item["stage"] for item in refreshed}
         assert stages == {"fraud-spike-v3": "archived", "fraud-spike-v4": "production"}

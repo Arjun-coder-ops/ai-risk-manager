@@ -414,9 +414,11 @@ latency baseline; it is not a production load or capacity claim.
 The tenant API also exposes a small organization-scoped model release registry
 (`GET/POST /api/v1/model-versions` and its stage action endpoint). Releases
 carry optional artifact and feature-schema identifiers, move through controlled
-candidate/validated/production/archived stages, and write audit events. This is
-the traceability boundary; automated evaluation gates, rollback execution, and
-drift monitoring remain explicitly separate work.
+candidate/validated/production/archived stages, and write audit events.
+Validated and production transitions fail closed on recorded quality,
+artifact-integrity, and production-latency evidence. Connecting those gates to
+automated evaluation jobs, rollback execution, and drift monitoring remains
+separate work.
 
 The authenticated workspace includes a Model Laboratory screen for inspecting
 that registry. Administrators can register candidates and request controlled

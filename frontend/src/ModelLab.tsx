@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, ApiError } from './api';
 
-type ModelVersion = { id: string; version: string; artifact_checksum: string | null; feature_schema_version: string | null; stage: 'candidate' | 'validated' | 'production' | 'archived'; created_at: string };
+type ModelVersion = { id: string; version: string; artifact_checksum: string | null; feature_schema_version: string | null; stage: 'candidate' | 'validated' | 'production' | 'archived'; evaluation_metrics: Record<string, unknown> | null; created_at: string };
 type ModelPage = { model_versions: ModelVersion[]; pagination: { page: number; total: number; total_pages: number } };
 const transitions: Record<ModelVersion['stage'], ModelVersion['stage'][]> = { candidate: ['validated', 'archived'], validated: ['production', 'archived'], production: ['archived'], archived: [] };
 const date = (value: string) => { const parsed = new Date(value); return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString(); };
@@ -14,6 +14,10 @@ export function ModelLab({ token, role, onExpired }: { token: string; role: stri
   const [version, setVersion] = useState('');
   const [checksum, setChecksum] = useState('');
   const [schema, setSchema] = useState('');
+  const [prAuc, setPrAuc] = useState('');
+  const [precision, setPrecision] = useState('');
+  const [latency, setLatency] = useState('');
+  const [artifactVerified, setArtifactVerified] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
 
@@ -47,7 +51,8 @@ export function ModelLab({ token, role, onExpired }: { token: string; role: stri
     if (busy) return;
     setBusy(true); setError(''); setNotice('');
     try {
-      await api<ModelVersion>(`/api/v1/model-versions/${encodeURIComponent(model.id)}/stage`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ stage }) });
+      const metrics = stage === 'validated' || stage === 'production' ? { validation_pr_auc: Number(prAuc), high_precision: Number(precision), artifact_verified: artifactVerified, ...(stage === 'production' ? { p95_latency_ms: Number(latency) } : {}) } : undefined;
+      await api<ModelVersion>(`/api/v1/model-versions/${encodeURIComponent(model.id)}/stage`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ stage, ...(metrics ? { metrics } : {}) }) });
       setNotice(`${model.version} moved to ${stage}.`); setReload(value => value + 1);
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) { onExpired(); return; }
@@ -58,7 +63,7 @@ export function ModelLab({ token, role, onExpired }: { token: string; role: stri
   return <main className="main-content" id="model-lab"><div className="heading"><div><p className="eyebrow">ML OPERATIONS</p><h1>Model laboratory<span className="period">.</span></h1><p className="muted">Trace releases and promote only reviewed artifacts.</p></div></div>
     {error && <div className="state" role="alert"><strong>Model lifecycle unavailable</strong><p>{error}</p><button className="secondary" onClick={() => setReload(value => value + 1)}>Try again</button></div>}
     {notice && <p className="success" role="status">{notice}</p>}
-    {role === 'admin' && <form className="model-register" onSubmit={register}><h2>Register candidate</h2><p className="muted">Registration does not change the serving artifact.</p><label htmlFor="model-version">Release version</label><input id="model-version" required maxLength={128} value={version} onChange={event => setVersion(event.target.value)} disabled={busy} /><label htmlFor="model-checksum">Artifact SHA-256 (optional)</label><input id="model-checksum" inputMode="text" pattern="[0-9a-fA-F]{64}" value={checksum} onChange={event => setChecksum(event.target.value)} disabled={busy} /><label htmlFor="model-schema">Feature schema version (optional)</label><input id="model-schema" maxLength={64} value={schema} onChange={event => setSchema(event.target.value)} disabled={busy} /><button className="secondary" type="submit" disabled={busy || !version.trim()}>{busy ? 'Saving…' : 'Register candidate'}</button></form>}
+    {role === 'admin' && <form className="model-register" onSubmit={register}><h2>Register candidate</h2><p className="muted">Registration does not change the serving artifact.</p><label htmlFor="model-version">Release version</label><input id="model-version" required maxLength={128} value={version} onChange={event => setVersion(event.target.value)} disabled={busy} /><label htmlFor="model-checksum">Artifact SHA-256 (optional)</label><input id="model-checksum" inputMode="text" pattern="[0-9a-fA-F]{64}" value={checksum} onChange={event => setChecksum(event.target.value)} disabled={busy} /><label htmlFor="model-schema">Feature schema version (optional)</label><input id="model-schema" maxLength={64} value={schema} onChange={event => setSchema(event.target.value)} disabled={busy} /><fieldset><legend>Promotion evidence</legend><p className="muted">Required before validated/production promotion.</p><label htmlFor="model-pr-auc">Validation PR-AUC</label><input id="model-pr-auc" type="number" min="0" max="1" step="0.001" value={prAuc} onChange={event => setPrAuc(event.target.value)} disabled={busy} /><label htmlFor="model-precision">High-risk precision</label><input id="model-precision" type="number" min="0" max="1" step="0.001" value={precision} onChange={event => setPrecision(event.target.value)} disabled={busy} /><label htmlFor="model-latency">P95 latency (ms)</label><input id="model-latency" type="number" min="0" step="1" value={latency} onChange={event => setLatency(event.target.value)} disabled={busy} /><label><input type="checkbox" checked={artifactVerified} onChange={event => setArtifactVerified(event.target.checked)} disabled={busy} /> Artifact verified</label></fieldset><button className="secondary" type="submit" disabled={busy || !version.trim()}>{busy ? 'Saving…' : 'Register candidate'}</button></form>}
     <section className="directory" aria-labelledby="model-list-title"><div className="section-head"><div><h2 id="model-list-title">Release registry</h2><p className="muted">Organization-scoped model lineage</p></div>{data && <span className="count">{data.pagination.total} releases</span>}</div>
       {loading && <div className="state" role="status">Loading model releases…</div>}
       {data && data.model_versions.length === 0 && <div className="state"><strong>No releases registered</strong><p>Register a candidate after its artifact and evaluation evidence are available.</p></div>}
