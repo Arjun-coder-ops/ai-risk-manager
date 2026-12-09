@@ -43,6 +43,7 @@ Endpoints:
 - `GET /api/v1/model-versions/{id}/monitoring` and `/monitoring/summary`
 - `POST /api/v1/model-versions/{id}/monitoring/retention` (dry-run by default; explicit execution required)
 - `GET /api/v1/monitoring-notifications` (tenant-scoped outbox state)
+- `GET /api/v1/monitoring-notifications/summary` (delivery counts and latest failure)
 
 The monitoring summary classifies configured metrics as `ok`, `warning`, or
 `critical`. Current policies flag PSI drift at `0.10`/`0.20` and quality
@@ -79,5 +80,7 @@ production dashboard integration.
 Warning and critical snapshots enqueue a durable notification outbox record.
 `backend.monitoring_notifications` delivers pending records to the optional
 `MONITORING_ALERT_WEBHOOK_URL` with bounded retries; Compose runs it as a
-separate worker. If the URL is unset, alerts remain pending rather than being
-silently discarded.
+separate worker. Set `MONITORING_ALERT_WEBHOOK_PROVIDER` to `generic`, `slack`,
+or `teams` to select the payload template. If the URL is unset, alerts remain
+pending rather than being silently discarded. Delivery counts, attempt counts,
+and latest errors are exposed through the notification summary endpoint.

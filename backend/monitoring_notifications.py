@@ -17,13 +17,49 @@ from backend.models import MonitoringNotification, utcnow
 
 
 MAX_ATTEMPTS = 5
+SUPPORTED_PROVIDERS = frozenset({"generic", "slack", "teams"})
 
 
-def dispatch_pending_notifications(session, *, webhook_url: str | None = None, limit: int = 20, timeout: float = 5.0) -> dict[str, int | str]:
+def render_notification_payload(notification: MonitoringNotification, provider: str = "generic") -> dict:
+    """Render a stable alert envelope for a generic, Slack, or Teams webhook."""
+    provider = provider.strip().lower()
+    if provider not in SUPPORTED_PROVIDERS:
+        raise ValueError(f"Unsupported monitoring webhook provider: {provider}")
+    summary = f"[{notification.severity.upper()}] {notification.metric_name} for {notification.model_version}"
+    details = notification.payload.get("reason", "Monitoring threshold exceeded.")
+    if provider == "slack":
+        return {
+            "text": f"{summary}: {details}",
+            "blocks": [{"type": "section", "text": {"type": "mrkdwn", "text": f"*{summary}*\n{details}"}}],
+        }
+    if provider == "teams":
+        return {
+            "@type": "MessageCard",
+            "@context": "https://schema.org/extensions",
+            "summary": summary,
+            "themeColor": "C0392B" if notification.severity == "critical" else "D68910",
+            "sections": [{"activityTitle": summary, "text": details}],
+        }
+    return {
+        "event": "model_monitoring.alert",
+        "template_version": "monitoring-alert-v1",
+        "notification_id": notification.id,
+        "organization_id": notification.organization_id,
+        "model_version": notification.model_version,
+        "metric_name": notification.metric_name,
+        "severity": notification.severity,
+        **notification.payload,
+    }
+
+
+def dispatch_pending_notifications(session, *, webhook_url: str | None = None, provider: str | None = None, limit: int = 20, timeout: float = 5.0) -> dict[str, int | str]:
     """Deliver a bounded batch, committing each result independently."""
     url = (webhook_url or os.environ.get("MONITORING_ALERT_WEBHOOK_URL", "")).strip()
+    selected_provider = (provider or os.environ.get("MONITORING_ALERT_WEBHOOK_PROVIDER", "generic")).strip().lower()
     if not url:
         return {"status": "skipped", "reason": "MONITORING_ALERT_WEBHOOK_URL is not configured", "processed": 0, "delivered": 0, "failed": 0}
+    if selected_provider not in SUPPORTED_PROVIDERS:
+        return {"status": "skipped", "reason": "MONITORING_ALERT_WEBHOOK_PROVIDER must be generic, slack, or teams", "processed": 0, "delivered": 0, "failed": 0}
     parsed = urlparse(url)
     if parsed.scheme not in {"http", "https"} or not parsed.netloc:
         return {"status": "skipped", "reason": "MONITORING_ALERT_WEBHOOK_URL must be an http(s) URL", "processed": 0, "delivered": 0, "failed": 0}
@@ -41,15 +77,7 @@ def dispatch_pending_notifications(session, *, webhook_url: str | None = None, l
         notification.attempt_count += 1
         notification.last_attempt_at = utcnow()
         try:
-            body = json.dumps({
-                "event": "model_monitoring.alert",
-                "notification_id": notification.id,
-                "organization_id": notification.organization_id,
-                "model_version": notification.model_version,
-                "metric_name": notification.metric_name,
-                "severity": notification.severity,
-                **notification.payload,
-            }).encode("utf-8")
+            body = json.dumps(render_notification_payload(notification, selected_provider)).encode("utf-8")
             request = Request(url, data=body, headers={"Content-Type": "application/json"}, method="POST")
             with urlopen(request, timeout=timeout) as response:
                 if not 200 <= int(response.status) < 300:
@@ -70,6 +98,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--limit", type=int, default=20)
     parser.add_argument("--timeout", type=float, default=5.0)
+    parser.add_argument("--provider", choices=sorted(SUPPORTED_PROVIDERS), default=None)
     parser.add_argument("--once", action="store_true", help="Deliver one batch, then exit.")
     parser.add_argument("--poll-seconds", type=float, default=10.0)
     args = parser.parse_args()
@@ -78,7 +107,7 @@ def main() -> None:
     while True:
         session = get_session()
         try:
-            print(json.dumps(dispatch_pending_notifications(session, limit=args.limit, timeout=args.timeout), indent=2), flush=True)
+            print(json.dumps(dispatch_pending_notifications(session, provider=args.provider, limit=args.limit, timeout=args.timeout), indent=2), flush=True)
         finally:
             session.close()
         if args.once:

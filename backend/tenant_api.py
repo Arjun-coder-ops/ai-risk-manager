@@ -1623,6 +1623,34 @@ def list_monitoring_notifications():
     })
 
 
+@tenant_api.route("/monitoring-notifications/summary", methods=["GET"])
+@require_auth()
+def summarize_monitoring_notifications():
+    """Return tenant-scoped delivery counts and the latest failure."""
+    base = select(MonitoringNotification).where(
+        MonitoringNotification.organization_id == g.principal.organization_id,
+    )
+    counts = {
+        status.lower(): int(g.db.scalar(select(func.count()).select_from(base.where(MonitoringNotification.status == status).subquery())) or 0)
+        for status in ("PENDING", "DELIVERED", "FAILED")
+    }
+    latest_failure = g.db.scalars(
+        base.where(MonitoringNotification.status == "FAILED")
+        .order_by(MonitoringNotification.last_attempt_at.desc(), MonitoringNotification.created_at.desc())
+        .limit(1)
+    ).first()
+    latest_delivery = g.db.scalars(
+        base.where(MonitoringNotification.status == "DELIVERED")
+        .order_by(MonitoringNotification.delivered_at.desc(), MonitoringNotification.created_at.desc())
+        .limit(1)
+    ).first()
+    return jsonify({
+        "counts": counts,
+        "latest_failure": serialize_monitoring_notification(latest_failure) if latest_failure else None,
+        "latest_delivery_at": latest_delivery.delivered_at.isoformat() if latest_delivery and latest_delivery.delivered_at else None,
+    })
+
+
 @tenant_api.route("/model-versions", methods=["POST"])
 @require_auth({"admin"})
 def register_model_version():

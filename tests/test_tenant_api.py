@@ -617,6 +617,9 @@ class TestModelRegistry:
         assert len(notifications["notifications"]) == 1
         assert notifications["notifications"][0]["severity"] == "warning"
         assert notifications["notifications"][0]["status"] == "PENDING"
+        notification_summary = client.get("/api/v1/monitoring-notifications/summary", headers=auth_headers(viewer_token)).get_json()
+        assert notification_summary["counts"] == {"pending": 1, "delivered": 0, "failed": 0}
+        assert notification_summary["latest_failure"] is None
         preview = client.post(
             f"/api/v1/model-versions/{model['id']}/monitoring/retention",
             headers=headers,
@@ -657,6 +660,7 @@ class TestModelRegistry:
         assert "/api/v1/model-versions/{model_id}/monitoring/summary" in contract["paths"]
         assert "/api/v1/model-versions/{model_id}/monitoring/retention" in contract["paths"]
         assert "/api/v1/monitoring-notifications" in contract["paths"]
+        assert "/api/v1/monitoring-notifications/summary" in contract["paths"]
 
 
 class TestTenantRiskAssessmentAndCases:

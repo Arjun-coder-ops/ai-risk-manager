@@ -2,7 +2,9 @@
 
 from backend.database import configure_database, create_schema, get_session
 from backend.models import MonitoringNotification
-from backend.monitoring_notifications import dispatch_pending_notifications
+from types import SimpleNamespace
+
+from backend.monitoring_notifications import dispatch_pending_notifications, render_notification_payload
 
 
 class _Response:
@@ -13,6 +15,20 @@ class _Response:
 
     def __exit__(self, *_args):
         return False
+
+
+def test_provider_templates_are_stable():
+    notification = SimpleNamespace(
+        id="notification-1",
+        organization_id="org-1",
+        model_version="fraud-spike-v3",
+        metric_name="drift.psi",
+        severity="critical",
+        payload={"reason": "drift.psi is critical"},
+    )
+    assert render_notification_payload(notification, "generic")["template_version"] == "monitoring-alert-v1"
+    assert "blocks" in render_notification_payload(notification, "slack")
+    assert render_notification_payload(notification, "teams")["@type"] == "MessageCard"
 
 
 def test_dispatcher_delivers_pending_alert_and_tracks_attempt(tmp_path, monkeypatch):

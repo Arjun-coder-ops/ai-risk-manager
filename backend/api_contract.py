@@ -128,6 +128,9 @@ def openapi_document() -> dict[str, Any]:
         "/api/v1/monitoring-notifications": {
             "get": _operation("List tenant-scoped monitoring notification and delivery state.", tags=["models"], success_schema=schema_ref("MonitoringNotificationList"), parameters=pagination_parameters),
         },
+        "/api/v1/monitoring-notifications/summary": {
+            "get": _operation("Return tenant-scoped notification delivery counts and the latest failure.", tags=["models"], success_schema=schema_ref("MonitoringNotificationSummary")),
+        },
         "/api/v1/model-versions/{model_id}/stage": {
             "post": _operation("Move a model release through controlled lifecycle stages with promotion evidence gates.", tags=["models"], request_schema=schema_ref("ModelStageRequest"), success_schema=schema_ref("ModelVersion"), extra_responses={"403": _response("Administrator role is required.", error), "404": _response("Model version was not found.", error), "409": _response("Model stage transition is not allowed.", error), "422": _response("Promotion evidence did not satisfy the release gates.", error)}),
         },
@@ -221,4 +224,5 @@ def _schemas() -> dict[str, Any]:
         "MonitoringRetentionResult": {"type": "object", "required": ["model_version", "before", "dry_run", "matched", "deleted"], "properties": {"model_version": {"type": "string"}, "before": {"type": "string", "format": "date-time"}, "dry_run": {"type": "boolean"}, "matched": {"type": "integer", "minimum": 0}, "deleted": {"type": "integer", "minimum": 0}}},
         "MonitoringNotification": {"type": "object", "required": ["id", "model_version", "metric_name", "severity", "status", "payload", "attempt_count", "last_attempt_at", "delivered_at", "last_error", "created_at"], "properties": {"id": identifier, "model_version": {"type": "string"}, "metric_name": {"type": "string"}, "severity": {"enum": ["warning", "critical"]}, "status": {"enum": ["PENDING", "DELIVERED", "FAILED"]}, "payload": {"type": "object"}, "attempt_count": {"type": "integer", "minimum": 0}, "last_attempt_at": {"type": ["string", "null"], "format": "date-time"}, "delivered_at": {"type": ["string", "null"], "format": "date-time"}, "last_error": {"type": ["string", "null"]}, "created_at": {"type": "string", "format": "date-time"}}},
         "MonitoringNotificationList": {"type": "object", "required": ["notifications", "pagination"], "properties": {"notifications": {"type": "array", "items": {"$ref": "#/components/schemas/MonitoringNotification"}}, "pagination": {"$ref": "#/components/schemas/Pagination"}}},
+        "MonitoringNotificationSummary": {"type": "object", "required": ["counts", "latest_failure", "latest_delivery_at"], "properties": {"counts": {"type": "object", "required": ["pending", "delivered", "failed"], "properties": {"pending": {"type": "integer", "minimum": 0}, "delivered": {"type": "integer", "minimum": 0}, "failed": {"type": "integer", "minimum": 0}}}, "latest_failure": {"oneOf": [{"$ref": "#/components/schemas/MonitoringNotification"}, {"type": "null"}]}, "latest_delivery_at": {"type": ["string", "null"], "format": "date-time"}}},
     }

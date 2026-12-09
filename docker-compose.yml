@@ -36,6 +36,7 @@ services:
       - RATE_LIMIT_WINDOW_SECONDS=${RATE_LIMIT_WINDOW_SECONDS:-60}
       - LOG_LEVEL=${LOG_LEVEL:-INFO}
       - MONITORING_ALERT_WEBHOOK_URL=${MONITORING_ALERT_WEBHOOK_URL:-}
+      - MONITORING_ALERT_WEBHOOK_PROVIDER=${MONITORING_ALERT_WEBHOOK_PROVIDER:-generic}
     depends_on:
       postgres:
         condition: service_healthy
@@ -94,6 +95,7 @@ services:
       - PYTHONUNBUFFERED=1
       - DATABASE_URL=postgresql+psycopg://${POSTGRES_USER:-ai_risk}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-ai_risk}
       - MONITORING_ALERT_WEBHOOK_URL=${MONITORING_ALERT_WEBHOOK_URL:-}
+      - MONITORING_ALERT_WEBHOOK_PROVIDER=${MONITORING_ALERT_WEBHOOK_PROVIDER:-generic}
     depends_on:
       postgres:
         condition: service_healthy
