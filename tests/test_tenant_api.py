@@ -613,6 +613,24 @@ class TestModelRegistry:
         statuses = {item["metric_name"]: item["status"] for item in summary["metrics"]}
         assert statuses == {"drift.psi": "warning", "quality.high_precision": "ok"}
         assert [item["metric_name"] for item in summary["alerts"]] == ["drift.psi"]
+        preview = client.post(
+            f"/api/v1/model-versions/{model['id']}/monitoring/retention",
+            headers=headers,
+            json={"before": "2026-12-09T10:03:00Z"},
+        )
+        assert preview.status_code == 200
+        assert preview.get_json()["dry_run"] is True
+        assert preview.get_json()["matched"] == 1
+        assert preview.get_json()["deleted"] == 0
+        executed = client.post(
+            f"/api/v1/model-versions/{model['id']}/monitoring/retention",
+            headers=headers,
+            json={"before": "2026-12-09T10:03:00Z", "execute": True},
+        )
+        assert executed.status_code == 200
+        assert executed.get_json()["deleted"] == 1
+        remaining_monitoring = client.get(f"/api/v1/model-versions/{model['id']}/monitoring", headers=headers).get_json()["snapshots"]
+        assert [item["metric_name"] for item in remaining_monitoring] == ["quality.high_precision"]
         invalid_rollback = client.post(
             f"/api/v1/model-versions/{model['id']}/rollback",
             headers=headers,
@@ -625,6 +643,7 @@ class TestModelRegistry:
         assert any(event["action"] == "model_version.stage_changed" for event in audit)
         assert any(event["action"] == "model_version.rolled_back" for event in audit)
         assert any(event["action"] == "model_monitoring.snapshot_recorded" for event in audit)
+        assert any(event["action"] == "model_monitoring.retention_executed" for event in audit)
         contract = client.get("/api/v1/openapi.json").get_json()
         assert "/api/v1/model-versions" in contract["paths"]
         assert "/api/v1/model-versions/{model_id}/stage" in contract["paths"]
@@ -632,6 +651,7 @@ class TestModelRegistry:
         assert "/api/v1/model-versions/{model_id}/rollback" in contract["paths"]
         assert "/api/v1/model-versions/{model_id}/monitoring" in contract["paths"]
         assert "/api/v1/model-versions/{model_id}/monitoring/summary" in contract["paths"]
+        assert "/api/v1/model-versions/{model_id}/monitoring/retention" in contract["paths"]
 
 
 class TestTenantRiskAssessmentAndCases:

@@ -122,6 +122,9 @@ def openapi_document() -> dict[str, Any]:
         "/api/v1/model-versions/{model_id}/monitoring/summary": {
             "get": _operation("Return the newest observation for each monitored metric.", tags=["models"], success_schema=schema_ref("MonitoringSummary"), parameters=[{"name": "model_id", "in": "path", "required": True, "schema": {"type": "string"}}]),
         },
+        "/api/v1/model-versions/{model_id}/monitoring/retention": {
+            "post": _operation("Preview or execute tenant-scoped deletion of old monitoring snapshots.", tags=["models"], request_schema=schema_ref("MonitoringRetentionRequest"), success_schema=schema_ref("MonitoringRetentionResult"), extra_responses={"403": _response("Administrator role is required.", error), "404": _response("Model version was not found.", error)}),
+        },
         "/api/v1/model-versions/{model_id}/stage": {
             "post": _operation("Move a model release through controlled lifecycle stages with promotion evidence gates.", tags=["models"], request_schema=schema_ref("ModelStageRequest"), success_schema=schema_ref("ModelVersion"), extra_responses={"403": _response("Administrator role is required.", error), "404": _response("Model version was not found.", error), "409": _response("Model stage transition is not allowed.", error), "422": _response("Promotion evidence did not satisfy the release gates.", error)}),
         },
@@ -211,4 +214,6 @@ def _schemas() -> dict[str, Any]:
         "MonitoringSnapshotList": {"type": "object", "required": ["model_version", "snapshots", "pagination"], "properties": {"model_version": {"type": "string"}, "snapshots": {"type": "array", "items": {"$ref": "#/components/schemas/MonitoringSnapshot"}}, "pagination": {"$ref": "#/components/schemas/Pagination"}}},
         "MonitoringMetric": {"type": "object", "required": ["id", "model_version", "metric_name", "metric_value", "dimensions", "observed_at", "status", "reason", "thresholds"], "properties": {"id": identifier, "model_version": {"type": "string"}, "metric_name": {"type": "string"}, "metric_value": {"type": "number"}, "dimensions": {"type": "object"}, "observed_at": {"type": "string", "format": "date-time"}, "status": {"enum": ["ok", "warning", "critical", "unconfigured"]}, "reason": {"type": "string"}, "thresholds": {"type": ["object", "null"]}}},
         "MonitoringSummary": {"type": "object", "required": ["model_version", "metrics", "alerts"], "properties": {"model_version": {"type": "string"}, "metrics": {"type": "array", "items": {"$ref": "#/components/schemas/MonitoringMetric"}}, "alerts": {"type": "array", "items": {"$ref": "#/components/schemas/MonitoringMetric"}}}},
+        "MonitoringRetentionRequest": {"type": "object", "additionalProperties": False, "required": ["before"], "properties": {"before": {"type": "string", "format": "date-time"}, "execute": {"type": "boolean", "default": False, "description": "When false, return a dry-run count; set true to delete matching snapshots."}}},
+        "MonitoringRetentionResult": {"type": "object", "required": ["model_version", "before", "dry_run", "matched", "deleted"], "properties": {"model_version": {"type": "string"}, "before": {"type": "string", "format": "date-time"}, "dry_run": {"type": "boolean"}, "matched": {"type": "integer", "minimum": 0}, "deleted": {"type": "integer", "minimum": 0}}},
     }

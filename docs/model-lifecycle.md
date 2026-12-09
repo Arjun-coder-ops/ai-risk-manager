@@ -41,6 +41,7 @@ Endpoints:
 - `POST /api/v1/model-versions/{id}/rollback` (archived release + fresh production evidence)
 - `POST /api/v1/model-versions/{id}/monitoring` (record drift/quality snapshot)
 - `GET /api/v1/model-versions/{id}/monitoring` and `/monitoring/summary`
+- `POST /api/v1/model-versions/{id}/monitoring/retention` (dry-run by default; explicit execution required)
 
 The monitoring summary classifies configured metrics as `ok`, `warning`, or
 `critical`. Current policies flag PSI drift at `0.10`/`0.20` and quality
@@ -69,5 +70,7 @@ response shapes.
 The API now records and checks promotion evidence, provides a controlled,
 audited rollback intent, stores tenant-scoped drift/quality observations, and
 classifies alert states. It does not execute training or switch a live artifact
-automatically. Remaining MLOps work is notification delivery, retention policy,
-and production dashboard integration.
+automatically. Retention is tenant-scoped and safe by default: requests return
+a match count unless `execute: true` is explicitly supplied, and executed
+deletions are audited. Remaining MLOps work is notification delivery and
+production dashboard integration.

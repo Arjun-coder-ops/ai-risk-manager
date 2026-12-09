@@ -17,7 +17,7 @@ import re
 
 import pandas as pd
 from flask import Blueprint, current_app, g, jsonify, request
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 
 from backend.auth import require_auth
@@ -1481,6 +1481,46 @@ def summarize_model_monitoring(model_id: str):
         latest.setdefault(snapshot.metric_name, serialize_monitoring_snapshot(snapshot))
     summary = summarize_metrics(list(latest.values()))
     return jsonify({"model_version": model.version, **summary})
+
+
+@tenant_api.route("/model-versions/<model_id>/monitoring/retention", methods=["POST"])
+@require_auth({"admin"})
+def retain_model_monitoring(model_id: str):
+    """Preview or execute deletion of old monitoring snapshots."""
+    body, error = request_object()
+    if error:
+        return error
+    model = _model_for_monitoring(model_id)
+    if model is None:
+        return api_error("Model version was not found.", 404)
+    cutoff_value = body.get("before")
+    execute = body.get("execute", False)
+    if not isinstance(cutoff_value, str):
+        return api_error("before must be an ISO-8601 timestamp.", 400)
+    if not isinstance(execute, bool):
+        return api_error("execute must be a boolean.", 400)
+    try:
+        cutoff = datetime.fromisoformat(cutoff_value.replace("Z", "+00:00"))
+    except ValueError:
+        return api_error("before must be an ISO-8601 timestamp.", 400)
+    if cutoff.tzinfo is None:
+        return api_error("before must include a timezone.", 400)
+    cutoff = cutoff.astimezone(timezone.utc)
+    predicate = (
+        MonitoringSnapshot.organization_id == g.principal.organization_id,
+        MonitoringSnapshot.model_version == model.version,
+        MonitoringSnapshot.observed_at < cutoff,
+    )
+    matched = g.db.scalar(select(func.count()).select_from(MonitoringSnapshot).where(*predicate)) or 0
+    deleted = 0
+    if execute and matched:
+        result = g.db.execute(delete(MonitoringSnapshot).where(*predicate))
+        deleted = int(result.rowcount or 0)
+        write_audit(g.db, organization_id=g.principal.organization_id, actor_user_id=g.principal.user_id,
+                    action="model_monitoring.retention_executed", entity_type="model_version", entity_id=model.id,
+                    payload={"version": model.version, "before": cutoff.isoformat(), "deleted": deleted})
+        g.db.commit()
+    return jsonify({"model_version": model.version, "before": cutoff.isoformat(), "dry_run": not execute, "matched": matched, "deleted": deleted})
 
 
 @tenant_api.route("/model-versions/<model_id>/monitoring", methods=["POST"])
