@@ -1492,3 +1492,38 @@ def promote_model_version(model_id: str):
                 payload={"version": model.version, "previous_stage": previous, "stage": stage, "evaluation_metrics": evidence})
     g.db.commit()
     return jsonify(serialize_model_version(model))
+
+
+@tenant_api.route("/model-versions/<model_id>/rollback", methods=["POST"])
+@require_auth({"admin"})
+def rollback_model_version(model_id: str):
+    """Restore an archived release as production after fresh gate evidence."""
+    body, error = request_object()
+    if error:
+        return error
+    model = g.db.scalar(select(ModelVersion).where(
+        ModelVersion.id == model_id,
+        ModelVersion.organization_id == g.principal.organization_id,
+    ))
+    if model is None:
+        return api_error("Model version was not found.", 404)
+    if model.stage != "archived":
+        return api_error("Only an archived model can be rolled back.", 409)
+    try:
+        evidence = validate_promotion_evidence("production", body.get("metrics"))
+    except PromotionGateError as exc:
+        return api_error(str(exc), 422)
+    active = g.db.scalars(select(ModelVersion).where(
+        ModelVersion.organization_id == g.principal.organization_id,
+        ModelVersion.stage == "production",
+        ModelVersion.id != model.id,
+    )).all()
+    for release in active:
+        release.stage = "archived"
+    model.stage = "production"
+    model.evaluation_metrics = evidence
+    write_audit(g.db, organization_id=g.principal.organization_id, actor_user_id=g.principal.user_id,
+                action="model_version.rolled_back", entity_type="model_version", entity_id=model.id,
+                payload={"version": model.version, "archived_production_ids": [release.id for release in active], "evaluation_metrics": evidence})
+    g.db.commit()
+    return jsonify(serialize_model_version(model))

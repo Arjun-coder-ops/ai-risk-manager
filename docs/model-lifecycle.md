@@ -37,13 +37,14 @@ Endpoints:
 - `GET /api/v1/model-versions`
 - `POST /api/v1/model-versions`
 - `POST /api/v1/model-versions/{id}/stage`
+- `POST /api/v1/model-versions/{id}/rollback` (archived release + fresh production evidence)
 
 The source-controlled OpenAPI document is the contract for request and
 response shapes.
 
 ## Current boundary
 
-The API now records and checks promotion evidence, but it does not execute
-training, measure latency, or switch a live artifact automatically. Remaining
-MLOps work is reproducible evaluation job integration, rollback, and drift/
-quality snapshots.
+The API now records and checks promotion evidence and provides a controlled,
+audited rollback intent. It does not execute training, measure latency, or
+switch a live artifact automatically. Remaining MLOps work is reproducible
+evaluation job integration and drift/quality snapshots.

@@ -566,13 +566,30 @@ class TestModelRegistry:
         refreshed = client.get("/api/v1/model-versions", headers=headers).get_json()["model_versions"]
         stages = {item["version"]: item["stage"] for item in refreshed}
         assert stages == {"fraud-spike-v3": "archived", "fraud-spike-v4": "production"}
+        rollback = client.post(
+            f"/api/v1/model-versions/{model['id']}/rollback",
+            headers=headers,
+            json={"metrics": {**evidence, "p95_latency_ms": 45}},
+        )
+        assert rollback.status_code == 200
+        assert rollback.get_json()["stage"] == "production"
+        after_rollback = client.get("/api/v1/model-versions", headers=headers).get_json()["model_versions"]
+        assert {item["version"]: item["stage"] for item in after_rollback} == {"fraud-spike-v3": "production", "fraud-spike-v4": "archived"}
+        invalid_rollback = client.post(
+            f"/api/v1/model-versions/{model['id']}/rollback",
+            headers=headers,
+            json={"metrics": {**evidence, "p95_latency_ms": 45}},
+        )
+        assert invalid_rollback.status_code == 409
 
         audit = client.get("/api/v1/audit-events", headers=headers).get_json()["events"]
         assert any(event["action"] == "model_version.registered" for event in audit)
         assert any(event["action"] == "model_version.stage_changed" for event in audit)
+        assert any(event["action"] == "model_version.rolled_back" for event in audit)
         contract = client.get("/api/v1/openapi.json").get_json()
         assert "/api/v1/model-versions" in contract["paths"]
         assert "/api/v1/model-versions/{model_id}/stage" in contract["paths"]
+        assert "/api/v1/model-versions/{model_id}/rollback" in contract["paths"]
 
 
 class TestTenantRiskAssessmentAndCases:

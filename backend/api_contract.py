@@ -118,6 +118,9 @@ def openapi_document() -> dict[str, Any]:
         "/api/v1/model-versions/{model_id}/stage": {
             "post": _operation("Move a model release through controlled lifecycle stages with promotion evidence gates.", tags=["models"], request_schema=schema_ref("ModelStageRequest"), success_schema=schema_ref("ModelVersion"), extra_responses={"403": _response("Administrator role is required.", error), "404": _response("Model version was not found.", error), "409": _response("Model stage transition is not allowed.", error), "422": _response("Promotion evidence did not satisfy the release gates.", error)}),
         },
+        "/api/v1/model-versions/{model_id}/rollback": {
+            "post": _operation("Restore an archived model release as production with fresh promotion evidence.", tags=["models"], request_schema=schema_ref("ModelPromotionEvidenceRequest"), success_schema=schema_ref("ModelVersion"), extra_responses={"403": _response("Administrator role is required.", error), "404": _response("Model version was not found.", error), "409": _response("Only an archived model can be rolled back.", error), "422": _response("Promotion evidence did not satisfy the release gates.", error)}),
+        },
     }
     return {
         "openapi": "3.1.0",
@@ -189,6 +192,7 @@ def _schemas() -> dict[str, Any]:
         "AuditEventList": {"type": "object", "required": ["events", "pagination"], "properties": {"events": {"type": "array", "items": {"$ref": "#/components/schemas/AuditEvent"}}, "pagination": {"$ref": "#/components/schemas/Pagination"}}},
         "ModelVersionRegistrationRequest": {"type": "object", "additionalProperties": False, "required": ["version"], "properties": {"version": {"type": "string", "minLength": 1, "maxLength": 128}, "artifact_checksum": {"type": ["string", "null"], "pattern": "^[0-9a-fA-F]{64}$"}, "feature_schema_version": {"type": ["string", "null"], "maxLength": 64}}},
         "ModelStageRequest": {"type": "object", "additionalProperties": False, "required": ["stage"], "properties": {"stage": {"enum": ["candidate", "validated", "production", "archived"]}, "metrics": {"type": ["object", "null"], "description": "Required for validated and production stages: validation_pr_auc, high_precision, artifact_verified, and p95_latency_ms for production."}}},
+        "ModelPromotionEvidenceRequest": {"type": "object", "additionalProperties": False, "required": ["metrics"], "properties": {"metrics": {"type": "object", "description": "Fresh production evidence: validation_pr_auc, high_precision, artifact_verified, and p95_latency_ms."}}},
         "ModelVersion": {"type": "object", "required": ["id", "version", "artifact_checksum", "feature_schema_version", "stage", "evaluation_metrics", "created_at"], "properties": {"id": identifier, "version": {"type": "string"}, "artifact_checksum": {"type": ["string", "null"]}, "feature_schema_version": {"type": ["string", "null"]}, "stage": {"enum": ["candidate", "validated", "production", "archived"]}, "evaluation_metrics": {"type": ["object", "null"]}, "created_at": {"type": "string", "format": "date-time"}}},
         "ModelVersionList": {"type": "object", "required": ["model_versions", "pagination"], "properties": {"model_versions": {"type": "array", "items": {"$ref": "#/components/schemas/ModelVersion"}}, "pagination": {"$ref": "#/components/schemas/Pagination"}}},
     }

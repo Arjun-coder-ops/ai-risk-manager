@@ -60,6 +60,18 @@ export function ModelLab({ token, role, onExpired }: { token: string; role: stri
     } finally { setBusy(false); }
   }
 
+  async function rollback(model: ModelVersion) {
+    if (busy) return;
+    setBusy(true); setError(''); setNotice('');
+    try {
+      await api<ModelVersion>(`/api/v1/model-versions/${encodeURIComponent(model.id)}/rollback`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ metrics: { validation_pr_auc: Number(prAuc), high_precision: Number(precision), artifact_verified: artifactVerified, p95_latency_ms: Number(latency) } }) });
+      setNotice(`${model.version} rolled back to production.`); setReload(value => value + 1);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) { onExpired(); return; }
+      setError(err instanceof Error ? err.message : 'Model rollback could not be completed.');
+    } finally { setBusy(false); }
+  }
+
   return <main className="main-content" id="model-lab"><div className="heading"><div><p className="eyebrow">ML OPERATIONS</p><h1>Model laboratory<span className="period">.</span></h1><p className="muted">Trace releases and promote only reviewed artifacts.</p></div></div>
     {error && <div className="state" role="alert"><strong>Model lifecycle unavailable</strong><p>{error}</p><button className="secondary" onClick={() => setReload(value => value + 1)}>Try again</button></div>}
     {notice && <p className="success" role="status">{notice}</p>}
@@ -67,7 +79,7 @@ export function ModelLab({ token, role, onExpired }: { token: string; role: stri
     <section className="directory" aria-labelledby="model-list-title"><div className="section-head"><div><h2 id="model-list-title">Release registry</h2><p className="muted">Organization-scoped model lineage</p></div>{data && <span className="count">{data.pagination.total} releases</span>}</div>
       {loading && <div className="state" role="status">Loading model releases…</div>}
       {data && data.model_versions.length === 0 && <div className="state"><strong>No releases registered</strong><p>Register a candidate after its artifact and evaluation evidence are available.</p></div>}
-      {data && data.model_versions.length > 0 && <div className="table-wrap"><table><thead><tr><th scope="col">Release</th><th scope="col">Stage</th><th scope="col">Feature schema</th><th scope="col">Artifact checksum</th><th scope="col">Created</th><th scope="col">Action</th></tr></thead><tbody>{data.model_versions.map(model => <tr key={model.id}><td><strong>{model.version}</strong></td><td><span className={`model-stage stage-${model.stage}`}>{model.stage}</span></td><td className="mono">{model.feature_schema_version || 'Not recorded'}</td><td className="mono checksum">{model.artifact_checksum || 'Not recorded'}</td><td className="muted">{date(model.created_at)}</td><td>{role === 'admin' && transitions[model.stage].length > 0 ? <div className="stage-actions">{transitions[model.stage].map(stage => <button key={stage} className="secondary" type="button" disabled={busy} onClick={() => move(model, stage)}>{stage}</button>)}</div> : <span className="muted">Read only</span>}</td></tr>)}</tbody></table></div>}
+      {data && data.model_versions.length > 0 && <div className="table-wrap"><table><thead><tr><th scope="col">Release</th><th scope="col">Stage</th><th scope="col">Feature schema</th><th scope="col">Artifact checksum</th><th scope="col">Created</th><th scope="col">Action</th></tr></thead><tbody>{data.model_versions.map(model => <tr key={model.id}><td><strong>{model.version}</strong></td><td><span className={`model-stage stage-${model.stage}`}>{model.stage}</span></td><td className="mono">{model.feature_schema_version || 'Not recorded'}</td><td className="mono checksum">{model.artifact_checksum || 'Not recorded'}</td><td className="muted">{date(model.created_at)}</td><td>{role === 'admin' && (transitions[model.stage].length > 0 || model.stage === 'archived') ? <div className="stage-actions">{transitions[model.stage].map(stage => <button key={stage} className="secondary" type="button" disabled={busy} onClick={() => move(model, stage)}>{stage}</button>)}{model.stage === 'archived' && <button className="secondary" type="button" disabled={busy} onClick={() => rollback(model)}>rollback</button>}</div> : <span className="muted">Read only</span>}</td></tr>)}</tbody></table></div>}
     </section><p className="disclosure">Promotion records intent and lineage; it does not bypass artifact verification or claim that evaluation gates passed.</p>
   </main>;
 }
