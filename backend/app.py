@@ -47,6 +47,7 @@ from backend.tenant_api import tenant_api
 from backend.database import get_engine
 from backend.api_contract import openapi_document
 from backend.request_controls import FixedWindowRateLimiter, request_id_from_header
+from backend.security_headers import apply_security_headers
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_PATH = os.path.join(BASE_DIR, "data", "raw", "merchant_daily_transactions.csv")
@@ -159,6 +160,7 @@ def begin_request():
 @app.after_request
 def complete_request(response):
     """Return correlation/rate-limit headers and emit a body-free JSON log."""
+    apply_security_headers(response)
     request_id = getattr(g, "request_id", None)
     if request_id:
         response.headers["X-Request-ID"] = request_id

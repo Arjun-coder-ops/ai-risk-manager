@@ -27,6 +27,7 @@ from backend.auth import AuthenticationError, Principal, authenticate_access_tok
 from backend.database import get_session
 from backend.pagination import parse_pagination
 from backend.request_controls import request_id_from_header
+from backend.security_headers import SECURITY_HEADERS
 from backend.schemas import (
     AuditEventListResponse,
     ErrorResponse,
@@ -75,6 +76,14 @@ app = FastAPI(
     redoc_url=None,
     openapi_url=None,
 )
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    for name, value in SECURITY_HEADERS.items():
+        response.headers.setdefault(name, value)
+    return response
 
 
 def native_error_response(reason: str, status_code: int, request_id: str) -> JSONResponse:

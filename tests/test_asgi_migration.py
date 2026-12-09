@@ -94,6 +94,11 @@ def test_fastapi_gateway_preserves_flask_liveness_route():
     if health.status == "degraded":
         assert "model_version" not in response.json()
     assert response.headers["X-Request-ID"] == "native-asgi-12345678"
+    assert response.headers["X-Content-Type-Options"] == "nosniff"
+    assert response.headers["X-Frame-Options"] == "DENY"
+    assert response.headers["Referrer-Policy"] == "no-referrer"
+    assert response.headers["Permissions-Policy"] == "camera=(), geolocation=(), microphone=()"
+    assert response.headers["Cross-Origin-Resource-Policy"] == "same-site"
 
 
 def test_native_fastapi_readiness_uses_the_strict_response_contract():

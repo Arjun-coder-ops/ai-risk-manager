@@ -45,6 +45,15 @@ def test_request_id_accepts_safe_client_value_and_replaces_unsafe_value(client):
     assert request_id_from_header("trace-12345678") == "trace-12345678"
 
 
+def test_security_headers_are_present_on_flask_responses(client):
+    response = client.get("/health")
+    assert response.headers["X-Content-Type-Options"] == "nosniff"
+    assert response.headers["X-Frame-Options"] == "DENY"
+    assert response.headers["Referrer-Policy"] == "no-referrer"
+    assert response.headers["Permissions-Policy"] == "camera=(), geolocation=(), microphone=()"
+    assert response.headers["Cross-Origin-Resource-Policy"] == "same-site"
+
+
 def test_fixed_window_limiter_has_stable_retry_boundary():
     limiter = FixedWindowRateLimiter()
     assert limiter.check("key", limit=2, window_seconds=60, now=120.0).allowed
