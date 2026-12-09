@@ -610,6 +610,9 @@ class TestModelRegistry:
         assert [item["metric_name"] for item in monitoring["snapshots"]] == ["quality.high_precision", "drift.psi"]
         summary = client.get(f"/api/v1/model-versions/{model['id']}/monitoring/summary", headers=auth_headers(viewer_token)).get_json()
         assert {item["metric_name"] for item in summary["metrics"]} == {"drift.psi", "quality.high_precision"}
+        statuses = {item["metric_name"]: item["status"] for item in summary["metrics"]}
+        assert statuses == {"drift.psi": "warning", "quality.high_precision": "ok"}
+        assert [item["metric_name"] for item in summary["alerts"]] == ["drift.psi"]
         invalid_rollback = client.post(
             f"/api/v1/model-versions/{model['id']}/rollback",
             headers=headers,

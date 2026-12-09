@@ -419,7 +419,8 @@ Validated and production transitions fail closed on recorded quality,
 artifact-integrity, and production-latency evidence. Connecting those gates to
 the reproducible `evaluation/promotion_report.py` output is supported through
 the evaluation-record endpoint. Tenant-scoped drift and quality snapshots are
-also available; alerting, retention, and dashboard integration remain separate
+also available with deterministic `ok`/`warning`/`critical` classification;
+notification delivery, retention, and dashboard integration remain separate
 work.
 
 The authenticated workspace includes a Model Laboratory screen for inspecting

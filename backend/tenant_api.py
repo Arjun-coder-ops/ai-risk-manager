@@ -53,6 +53,7 @@ from backend.tenant_members import (
     revoke_membership as revoke_tenant_membership,
 )
 from backend.model_lifecycle import PromotionGateError, validate_promotion_evidence
+from backend.monitoring import summarize_metrics
 from model.validation import (
     ObservationValidationError,
     REQUIRED_INPUT_FIELDS,
@@ -1478,7 +1479,8 @@ def summarize_model_monitoring(model_id: str):
     latest: dict[str, dict] = {}
     for snapshot in snapshots:
         latest.setdefault(snapshot.metric_name, serialize_monitoring_snapshot(snapshot))
-    return jsonify({"model_version": model.version, "metrics": [latest[name] for name in sorted(latest)]})
+    summary = summarize_metrics(list(latest.values()))
+    return jsonify({"model_version": model.version, **summary})
 
 
 @tenant_api.route("/model-versions/<model_id>/monitoring", methods=["POST"])

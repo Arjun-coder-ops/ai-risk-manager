@@ -42,6 +42,12 @@ Endpoints:
 - `POST /api/v1/model-versions/{id}/monitoring` (record drift/quality snapshot)
 - `GET /api/v1/model-versions/{id}/monitoring` and `/monitoring/summary`
 
+The monitoring summary classifies configured metrics as `ok`, `warning`, or
+`critical`. Current policies flag PSI drift at `0.10`/`0.20` and quality
+regression when high-tier precision falls to `0.95`/`0.90` or PR-AUC falls to
+`0.90`/`0.85`. Unknown metrics are returned as `unconfigured` so they cannot
+silently appear healthy.
+
 Generate the report from the frozen artifact and chronological validation split
 with:
 
@@ -61,6 +67,7 @@ response shapes.
 ## Current boundary
 
 The API now records and checks promotion evidence, provides a controlled,
-audited rollback intent, and stores tenant-scoped drift/quality observations.
-It does not execute training or switch a live artifact automatically. Remaining
-MLOps work is alerting/retention policy and production dashboard integration.
+audited rollback intent, stores tenant-scoped drift/quality observations, and
+classifies alert states. It does not execute training or switch a live artifact
+automatically. Remaining MLOps work is notification delivery, retention policy,
+and production dashboard integration.
