@@ -411,6 +411,13 @@ checks both the inference artifact and database for container readiness.
 Run `python evaluation/run_api_benchmark.py` for the clearly scoped local API
 latency baseline; it is not a production load or capacity claim.
 
+The tenant API also exposes a small organization-scoped model release registry
+(`GET/POST /api/v1/model-versions` and its stage action endpoint). Releases
+carry optional artifact and feature-schema identifiers, move through controlled
+candidate/validated/production/archived stages, and write audit events. This is
+the traceability boundary; automated evaluation gates, rollback execution, and
+drift monitoring remain explicitly separate work.
+
 ## Limitations
 
 - Data is synthetic; real-world merchant behaviour is messier and this

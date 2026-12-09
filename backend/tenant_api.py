@@ -17,6 +17,7 @@ import re
 import pandas as pd
 from flask import Blueprint, current_app, g, jsonify, request
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 
 from backend.auth import require_auth
 from backend.database import get_session
@@ -30,6 +31,7 @@ from backend.models import (
     Membership,
     Merchant,
     MerchantDayObservation,
+    ModelVersion,
     RiskAssessment,
     TransactionRecord,
     User,
@@ -69,6 +71,13 @@ CASE_TRANSITIONS = {
 AUTO_CASE_RISK_LEVELS = frozenset({"HIGH", "REVIEW"})
 FEEDBACK_LABELS = frozenset({"CONFIRMED_FRAUD", "FALSE_POSITIVE", "INCONCLUSIVE"})
 MAX_REPORTED_INGESTION_ERRORS = 100
+MODEL_STAGES = frozenset({"candidate", "validated", "production", "archived"})
+MODEL_STAGE_TRANSITIONS = {
+    "candidate": frozenset({"validated", "archived"}),
+    "validated": frozenset({"production", "archived"}),
+    "production": frozenset({"archived"}),
+    "archived": frozenset(),
+}
 
 
 class CsvUploadError(ValueError):
@@ -263,6 +272,17 @@ def serialize_feedback(feedback: AnalystFeedback) -> dict:
         "verified_by_user_id": feedback.verified_by_user_id,
         "verified_at": feedback.verified_at.isoformat() if feedback.verified_at else None,
         "created_at": feedback.created_at.isoformat(),
+    }
+
+
+def serialize_model_version(model: ModelVersion) -> dict:
+    return {
+        "id": model.id,
+        "version": model.version,
+        "artifact_checksum": model.artifact_checksum,
+        "feature_schema_version": model.feature_schema_version,
+        "stage": model.stage,
+        "created_at": model.created_at.isoformat(),
     }
 
 
@@ -1373,3 +1393,94 @@ def list_audit_events():
     except ValueError as exc:
         return api_error(str(exc), 400)
     return jsonify(list_tenant_audit_events(g.db, g.principal.organization_id, page=page, limit=limit))
+
+
+@tenant_api.route("/model-versions", methods=["GET"])
+@require_auth()
+def list_model_versions():
+    """List model releases registered for the authenticated organization."""
+    try:
+        page, limit = pagination_parameters()
+    except ValueError as exc:
+        return api_error(str(exc), 400)
+    query = select(ModelVersion).where(ModelVersion.organization_id == g.principal.organization_id)
+    total = g.db.scalar(select(func.count()).select_from(query.subquery())) or 0
+    records = g.db.scalars(
+        query.order_by(ModelVersion.created_at.desc(), ModelVersion.id.desc())
+        .offset((page - 1) * limit).limit(limit)
+    ).all()
+    return jsonify({
+        "model_versions": [serialize_model_version(item) for item in records],
+        "pagination": pagination_payload(page=page, limit=limit, total=total),
+    })
+
+
+@tenant_api.route("/model-versions", methods=["POST"])
+@require_auth({"admin"})
+def register_model_version():
+    """Register a candidate release without changing the serving model."""
+    body, error = request_object()
+    if error:
+        return error
+    version = body.get("version")
+    checksum = body.get("artifact_checksum")
+    schema_version = body.get("feature_schema_version")
+    if not isinstance(version, str) or not 1 <= len(version.strip()) <= 128:
+        return api_error("version must be a non-empty string of at most 128 characters.", 400)
+    if checksum is not None and (not isinstance(checksum, str) or not re.fullmatch(r"[0-9a-fA-F]{64}", checksum)):
+        return api_error("artifact_checksum must be a 64-character SHA-256 hex digest.", 400)
+    if schema_version is not None and (not isinstance(schema_version, str) or not 1 <= len(schema_version.strip()) <= 64):
+        return api_error("feature_schema_version must be a non-empty string of at most 64 characters.", 400)
+    model = ModelVersion(
+        organization_id=g.principal.organization_id,
+        version=version.strip(),
+        artifact_checksum=checksum.lower() if isinstance(checksum, str) else None,
+        feature_schema_version=schema_version.strip() if isinstance(schema_version, str) else None,
+        stage="candidate",
+    )
+    g.db.add(model)
+    write_audit(g.db, organization_id=g.principal.organization_id, actor_user_id=g.principal.user_id,
+                action="model_version.registered", entity_type="model_version", entity_id=model.id,
+                payload={"version": model.version, "stage": model.stage})
+    try:
+        g.db.commit()
+    except IntegrityError as exc:
+        g.db.rollback()
+        return api_error("That model version is already registered.", 409)
+    return jsonify(serialize_model_version(model)), 201
+
+
+@tenant_api.route("/model-versions/<model_id>/stage", methods=["POST"])
+@require_auth({"admin"})
+def promote_model_version(model_id: str):
+    """Move a release through the controlled candidate-to-production lifecycle."""
+    body, error = request_object()
+    if error:
+        return error
+    stage = body.get("stage")
+    if stage not in MODEL_STAGES:
+        return api_error("stage must be candidate, validated, production, or archived.", 400)
+    model = g.db.scalar(select(ModelVersion).where(
+        ModelVersion.id == model_id,
+        ModelVersion.organization_id == g.principal.organization_id,
+    ))
+    if model is None:
+        return api_error("Model version was not found.", 404)
+    if stage == model.stage:
+        return jsonify(serialize_model_version(model))
+    if stage not in MODEL_STAGE_TRANSITIONS[model.stage]:
+        return api_error(f"Cannot move a {model.stage} model to {stage}.", 409)
+    if stage == "production":
+        for active in g.db.scalars(select(ModelVersion).where(
+            ModelVersion.organization_id == g.principal.organization_id,
+            ModelVersion.stage == "production",
+            ModelVersion.id != model.id,
+        )).all():
+            active.stage = "archived"
+    previous = model.stage
+    model.stage = stage
+    write_audit(g.db, organization_id=g.principal.organization_id, actor_user_id=g.principal.user_id,
+                action="model_version.stage_changed", entity_type="model_version", entity_id=model.id,
+                payload={"version": model.version, "previous_stage": previous, "stage": stage})
+    g.db.commit()
+    return jsonify(serialize_model_version(model))

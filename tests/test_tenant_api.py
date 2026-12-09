@@ -529,6 +529,47 @@ class TestTenantMemberAdministration:
         assert client.get("/api/v1/auth/me", headers=auth_headers(candidate_owner_token)).status_code == 401
 
 
+class TestModelRegistry:
+    def test_model_release_registration_is_scoped_and_promotion_is_controlled(self, client):
+        admin = register(client, "model-registry")
+        headers = auth_headers(admin["access_token"])
+        invalid = client.post("/api/v1/model-versions", headers=headers, json={"version": "v-invalid", "artifact_checksum": "bad"})
+        assert invalid.status_code == 400
+
+        first = client.post("/api/v1/model-versions", headers=headers, json={
+            "version": "fraud-spike-v3",
+            "artifact_checksum": "A" * 64,
+            "feature_schema_version": "merchant-day-eod-v3",
+        })
+        assert first.status_code == 201, first.get_json()
+        model = first.get_json()
+        assert model["stage"] == "candidate"
+        viewer_token = create_member_token(admin["organization"]["id"], "model-viewer@example.test", "viewer")
+        listing = client.get("/api/v1/model-versions", headers=auth_headers(viewer_token)).get_json()
+        assert [item["version"] for item in listing["model_versions"]] == ["fraud-spike-v3"]
+
+        assert client.post(f"/api/v1/model-versions/{model['id']}/stage", headers=headers, json={"stage": "validated"}).status_code == 200
+        promoted = client.post(f"/api/v1/model-versions/{model['id']}/stage", headers=headers, json={"stage": "production"})
+        assert promoted.status_code == 200
+        assert promoted.get_json()["stage"] == "production"
+        backward = client.post(f"/api/v1/model-versions/{model['id']}/stage", headers=headers, json={"stage": "candidate"})
+        assert backward.status_code == 409
+
+        second = client.post("/api/v1/model-versions", headers=headers, json={"version": "fraud-spike-v4"}).get_json()
+        assert client.post(f"/api/v1/model-versions/{second['id']}/stage", headers=headers, json={"stage": "validated"}).status_code == 200
+        assert client.post(f"/api/v1/model-versions/{second['id']}/stage", headers=headers, json={"stage": "production"}).status_code == 200
+        refreshed = client.get("/api/v1/model-versions", headers=headers).get_json()["model_versions"]
+        stages = {item["version"]: item["stage"] for item in refreshed}
+        assert stages == {"fraud-spike-v3": "archived", "fraud-spike-v4": "production"}
+
+        audit = client.get("/api/v1/audit-events", headers=headers).get_json()["events"]
+        assert any(event["action"] == "model_version.registered" for event in audit)
+        assert any(event["action"] == "model_version.stage_changed" for event in audit)
+        contract = client.get("/api/v1/openapi.json").get_json()
+        assert "/api/v1/model-versions" in contract["paths"]
+        assert "/api/v1/model-versions/{model_id}/stage" in contract["paths"]
+
+
 class TestTenantRiskAssessmentAndCases:
     def _create_case(self, client, monkeypatch, suffix: str = "case"):
         monkeypatch.setitem(application.app.extensions, "risk_engine", DeterministicRiskEngine())

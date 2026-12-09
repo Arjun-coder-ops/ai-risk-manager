@@ -111,6 +111,13 @@ def openapi_document() -> dict[str, Any]:
         "/api/v1/cases/{case_id}/assignment": {"post": _operation("Assign or unassign a case.", tags=["cases"], request_schema=schema_ref("CaseAssignmentRequest"), success_schema=schema_ref("InvestigationCase"), extra_responses={"403": _response("Assignment is not permitted.", error), "404": _response("Case was not found.", error), "409": _response("Case version is stale.", error)})},
         "/api/v1/cases/{case_id}/transitions": {"post": _operation("Transition a case through the constrained workflow.", tags=["cases"], request_schema=schema_ref("CaseTransitionRequest"), success_schema=schema_ref("InvestigationCase"), extra_responses={"403": _response("Transition is not permitted.", error), "404": _response("Case was not found.", error), "409": _response("Transition is not allowed from the current state.", error)})},
         "/api/v1/audit-events": {"get": _operation("List tenant audit events with pagination.", tags=["audit"], success_schema=schema_ref("AuditEventList"), parameters=pagination_parameters)},
+        "/api/v1/model-versions": {
+            "get": _operation("List registered model releases for the tenant.", tags=["models"], success_schema=schema_ref("ModelVersionList"), parameters=pagination_parameters),
+            "post": _operation("Register a candidate model release without serving it.", tags=["models"], request_schema=schema_ref("ModelVersionRegistrationRequest"), success_code="201", success_schema=schema_ref("ModelVersion"), extra_responses={"403": _response("Administrator role is required.", error), "409": _response("Model version is already registered.", error)}),
+        },
+        "/api/v1/model-versions/{model_id}/stage": {
+            "post": _operation("Move a model release through controlled lifecycle stages.", tags=["models"], request_schema=schema_ref("ModelStageRequest"), success_schema=schema_ref("ModelVersion"), extra_responses={"403": _response("Administrator role is required.", error), "404": _response("Model version was not found.", error), "409": _response("Model stage transition is not allowed.", error)}),
+        },
     }
     return {
         "openapi": "3.1.0",
@@ -120,7 +127,7 @@ def openapi_document() -> dict[str, Any]:
             "description": "Authenticated, organization-scoped operational API. Legacy synthetic demo routes are intentionally excluded.",
         },
         "servers": [{"url": "/", "description": "Current deployment origin"}],
-        "tags": [{"name": name} for name in ("authentication", "members", "ingestion", "merchants", "assessments", "feedback", "cases", "audit")],
+        "tags": [{"name": name} for name in ("authentication", "members", "ingestion", "merchants", "assessments", "feedback", "cases", "audit", "models")],
         "paths": paths,
         "components": {
             "securitySchemes": {"bearerAuth": {"type": "http", "scheme": "bearer", "bearerFormat": "JWT"}},
@@ -180,4 +187,8 @@ def _schemas() -> dict[str, Any]:
         "CaseEventList": {"type": "object", "required": ["events"], "properties": {"events": {"type": "array", "items": {"type": "object"}}}},
         "AuditEvent": {"type": "object", "required": ["id", "actor_user_id", "action", "entity_type", "entity_id", "payload", "created_at"], "properties": {"id": identifier, "actor_user_id": {"type": ["string", "null"]}, "action": {"type": "string"}, "entity_type": {"type": "string"}, "entity_id": {"type": ["string", "null"]}, "payload": {"type": "object"}, "created_at": {"type": "string", "format": "date-time"}}},
         "AuditEventList": {"type": "object", "required": ["events", "pagination"], "properties": {"events": {"type": "array", "items": {"$ref": "#/components/schemas/AuditEvent"}}, "pagination": {"$ref": "#/components/schemas/Pagination"}}},
+        "ModelVersionRegistrationRequest": {"type": "object", "additionalProperties": False, "required": ["version"], "properties": {"version": {"type": "string", "minLength": 1, "maxLength": 128}, "artifact_checksum": {"type": ["string", "null"], "pattern": "^[0-9a-fA-F]{64}$"}, "feature_schema_version": {"type": ["string", "null"], "maxLength": 64}}},
+        "ModelStageRequest": {"type": "object", "additionalProperties": False, "required": ["stage"], "properties": {"stage": {"enum": ["candidate", "validated", "production", "archived"]}}},
+        "ModelVersion": {"type": "object", "required": ["id", "version", "artifact_checksum", "feature_schema_version", "stage", "created_at"], "properties": {"id": identifier, "version": {"type": "string"}, "artifact_checksum": {"type": ["string", "null"]}, "feature_schema_version": {"type": ["string", "null"]}, "stage": {"enum": ["candidate", "validated", "production", "archived"]}, "created_at": {"type": "string", "format": "date-time"}}},
+        "ModelVersionList": {"type": "object", "required": ["model_versions", "pagination"], "properties": {"model_versions": {"type": "array", "items": {"$ref": "#/components/schemas/ModelVersion"}}, "pagination": {"$ref": "#/components/schemas/Pagination"}}},
     }
