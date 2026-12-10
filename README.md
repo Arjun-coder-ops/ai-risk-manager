@@ -353,7 +353,8 @@ python scripts/validate_deployment.py `
 
 It checks `/health`, `/ready`, the versioned OpenAPI document, and the API
 security headers. A passing local build is not a substitute for this live
-check; the command does not accept or print credentials.
+check; the command does not accept or print credentials. The latest observed
+result is recorded in [`docs/deployment-validation.md`](docs/deployment-validation.md).
 
 To run the isolated investigation browser test, install the locked Python
 dependencies, then run `cd frontend`, `npm ci`, `npx playwright install
