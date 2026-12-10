@@ -57,6 +57,38 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  container-build:
+    name: Container build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the production image
+        run: docker build --tag ai-risk-manager:ci .
+      - name: Inspect the image metadata
+        run: docker image inspect ai-risk-manager:ci --format '{{.Id}}'
+
+  deployment-smoke:
+    name: Hosted deployment smoke check
+    if: github.event_name == 'workflow_dispatch' && vars.DEPLOYMENT_API_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+      - name: Validate public deployment
+        env:
+          DEPLOYMENT_API_URL: ${{ vars.DEPLOYMENT_API_URL }}
+          DEPLOYMENT_FRONTEND_URL: ${{ vars.DEPLOYMENT_FRONTEND_URL }}
+        run: |
+          args=(--api-url "$DEPLOYMENT_API_URL" --timeout 30)
+          if [ -n "$DEPLOYMENT_FRONTEND_URL" ]; then
+            args+=(--frontend-url "$DEPLOYMENT_FRONTEND_URL")
+          fi
+          python scripts/validate_deployment.py "${args[@]}"
+
   api-regression:
     name: FastAPI and tenant API
     runs-on: ubuntu-latest

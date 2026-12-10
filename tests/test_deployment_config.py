@@ -50,3 +50,12 @@ def test_deployment_validator_checks_live_contract_without_credentials():
     assert '"/api/v1/openapi.json"' in validator
     assert "X-Content-Type-Options" in validator
     assert "password" not in validator.lower()
+
+
+def test_ci_workflow_builds_the_container_and_supports_manual_hosted_smoke_checks():
+    workflow = (ROOT / ".github" / "workflows" / "membership-concurrency.yml").read_text(encoding="utf-8")
+    assert "container-build:" in workflow
+    assert "docker build --tag ai-risk-manager:ci ." in workflow
+    assert "deployment-smoke:" in workflow
+    assert "vars.DEPLOYMENT_API_URL" in workflow
+    assert "scripts/validate_deployment.py" in workflow
