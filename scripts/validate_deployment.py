@@ -20,6 +20,7 @@ REQUIRED_SECURITY_HEADERS = (
     "Permissions-Policy",
     "Cross-Origin-Resource-Policy",
 )
+MAX_RESPONSE_BYTES = 1_048_576
 
 
 @dataclass(frozen=True)
@@ -32,7 +33,7 @@ class CheckResult:
 def fetch(url: str, timeout: float) -> tuple[int, dict[str, str], bytes]:
     request = Request(url, headers={"User-Agent": "ai-risk-manager-deployment-check/1"})
     with urlopen(request, timeout=timeout) as response:
-        return response.status, {key.lower(): value for key, value in response.headers.items()}, response.read(16_384)
+        return response.status, {key.lower(): value for key, value in response.headers.items()}, response.read(MAX_RESPONSE_BYTES)
 
 
 def check_api(api_url: str, timeout: float) -> list[CheckResult]:
