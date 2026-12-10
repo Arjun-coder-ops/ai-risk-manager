@@ -40,3 +40,13 @@ def test_vercel_build_serves_vite_and_forwards_api_to_render():
     assert config["outputDirectory"] == "dist"
     assert "VITE_API_BASE=''" in config["buildCommand"]
     assert {"source": "/api/:path*", "destination": "https://ai-risk-manager-4048.onrender.com/api/:path*"} in config["rewrites"]
+
+
+def test_deployment_validator_checks_live_contract_without_credentials():
+    validator = (ROOT / "scripts" / "validate_deployment.py").read_text(encoding="utf-8")
+    assert "--api-url" in validator
+    assert '"/health"' in validator
+    assert '"/ready"' in validator
+    assert '"/api/v1/openapi.json"' in validator
+    assert "X-Content-Type-Options" in validator
+    assert "password" not in validator.lower()

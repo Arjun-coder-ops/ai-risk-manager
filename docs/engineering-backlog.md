@@ -28,6 +28,10 @@ verified. The current evaluation data is synthetic.
 - GitHub Actions checks for API regressions, selected data-integrity and
   evaluation boundaries, and PostgreSQL membership concurrency. This does not
   run the entire test suite, build a container, or establish production scale.
+- A dependency-free hosted deployment validator checks public liveness,
+  readiness, the versioned OpenAPI document, and API security headers. It is a
+  repeatable check, but it still requires a live deployment run to produce
+  deployment evidence.
 
 ## Priority work
 

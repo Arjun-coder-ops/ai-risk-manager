@@ -342,6 +342,19 @@ build intentionally uses same-origin API URLs; update the rewrite if the
 Render service URL changes. A successful local build does not verify the
 external Vercel or Render configuration.
 
+For a repeatable hosted smoke check, run the dependency-free validator after
+Render finishes deploying (and optionally include the Vercel URL):
+
+```powershell
+python scripts/validate_deployment.py `
+  --api-url https://ai-risk-manager-4048.onrender.com `
+  --frontend-url https://ai-risk-manager-iota.vercel.app
+```
+
+It checks `/health`, `/ready`, the versioned OpenAPI document, and the API
+security headers. A passing local build is not a substitute for this live
+check; the command does not accept or print credentials.
+
 To run the isolated investigation browser test, install the locked Python
 dependencies, then run `cd frontend`, `npm ci`, `npx playwright install
 chromium`, and `npm run test:e2e`. The test starts its own API and Vite servers
