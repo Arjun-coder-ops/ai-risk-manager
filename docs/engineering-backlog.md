@@ -27,9 +27,9 @@ verified. The current evaluation data is synthetic.
   delivery summary observability.
 - GitHub Actions checks for API regressions, selected data-integrity and
   evaluation boundaries, PostgreSQL membership concurrency, and the production
-  container build. A manual workflow dispatch can also run the hosted smoke
-  validator when repository deployment variables are configured. This does not
-  establish production scale.
+  container build. A pinned `pip-audit` dependency scan and a manual workflow
+  dispatch hosted smoke check are also available. This does not establish
+  production scale.
 - A dependency-free hosted deployment validator checks public liveness,
   readiness, the versioned OpenAPI document, and API security headers. It is a
   repeatable check, but it still requires a live deployment run to produce

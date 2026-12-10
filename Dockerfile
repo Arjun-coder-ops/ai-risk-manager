@@ -12,7 +12,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # requirements.txt includes the reviewed lock file, so both must be present
 # before pip resolves dependencies in the build stage.
 COPY requirements.txt requirements.lock ./
-RUN pip install --no-cache-dir --user -r requirements.txt
+# Large scientific wheels can take longer than the default pip socket timeout
+# on CI or a cold Docker host. Retries keep transient index/network failures
+# from turning an otherwise reproducible image build into a false failure.
+RUN pip install --no-cache-dir --timeout 120 --retries 5 --user -r requirements.txt
 
 # Stage 2: Runtime
 FROM python:3.10-slim

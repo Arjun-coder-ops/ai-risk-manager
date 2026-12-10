@@ -22,6 +22,7 @@ def test_container_uses_pinned_uvicorn_as_the_asgi_runtime():
     assert "uvicorn==0.34.0" in lockfile
     assert "exec uvicorn backend.asgi:app" in dockerfile
     assert "flask --app" not in dockerfile
+    assert "--timeout 120 --retries 5" in dockerfile
 
 
 def test_compose_defaults_bootstrap_registration_to_disabled():
@@ -59,3 +60,6 @@ def test_ci_workflow_builds_the_container_and_supports_manual_hosted_smoke_check
     assert "deployment-smoke:" in workflow
     assert "vars.DEPLOYMENT_API_URL" in workflow
     assert "scripts/validate_deployment.py" in workflow
+    assert "dependency-security:" in workflow
+    assert "pip-audit==2.9.0" in workflow
+    assert "pip-audit --requirement requirements.lock --no-deps" in workflow
